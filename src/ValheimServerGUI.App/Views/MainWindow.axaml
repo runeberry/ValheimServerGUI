@@ -17,9 +17,12 @@
 
     <DockPanel>
         <!-- ===== Menu ===== -->
-        <!-- Bottom hairline mirrors the footer's top border so the menu bar reads as a banded strip. -->
-        <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource PanelL1EdgeMiddleBrush}">
-        <DockPanel>
+        <!-- The strip is the menu bar: it wears the bar's fill and its one bottom edge across the full width. The menu spans
+             only its items, so a click on the bar's empty space falls outside it and dismisses an open menu. -->
+        <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1"
+                Background="{DynamicResource MenuBarContainerFillMiddleBrush}"
+                BorderBrush="{DynamicResource MenuBarContainerEdgeMiddleBrush}">
+        <DockPanel LastChildFill="False">
         <!-- Right of the menu: a label-less profile picker + Start/Restart/Stop controls, turning the strip
              into a single-window multi-profile control panel. The controls bind the same VM commands as the
              Server Controls tab and the tray, so their enablement is derived from the selected server. -->
@@ -33,7 +36,7 @@
             <c:IconButton IconName="Restart_16x" ToolTip.Tip="{x:Static loc:Strings.ServerAction_Restart}" Command="{Binding RestartCommand}" />
             <c:IconButton IconName="Stop_16x" ToolTip.Tip="{x:Static loc:Strings.ServerAction_Stop}" Command="{Binding StopCommand}" />
         </StackPanel>
-        <Menu>
+        <Menu DockPanel.Dock="Left" BorderThickness="0">
             <MenuItem Header="{x:Static loc:Strings.MainWindow_Menu_File}" AutomationProperties.AutomationId="Menu_File">
                 <MenuItem Header="{x:Static loc:Strings.MainWindow_Menu_NewWindow}" Command="{Binding NewWindowCommand}">
                     <MenuItem.Icon><c:IconImage IconName="AddImmediateWindow_16x" /></MenuItem.Icon>

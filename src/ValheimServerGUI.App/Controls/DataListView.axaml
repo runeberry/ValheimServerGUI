@@ -10,7 +10,7 @@
     <ControlTheme x:Key="{x:Type c:DataListView}" TargetType="c:DataListView">
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Classes="lit"
+                <cui:LitBorder Classes="lit"
                         Background="{DynamicResource DataGridContainerFillMiddleBrush}"
                         BorderBrush="{DynamicResource DataGridContainerEdgeBrush}"
                         CornerRadius="{DynamicResource DataGridContainerCornerRadius}"
@@ -20,7 +20,7 @@
                     <Border CornerRadius="{DynamicResource DataGridContainerCornerRadius}" ClipToBounds="True">
                         <DockPanel>
                             <!-- Footer: the header band's look and height, content centred. -->
-                            <Border DockPanel.Dock="Bottom" IsVisible="{TemplateBinding HasFooter}" Classes="lit"
+                            <cui:LitBorder DockPanel.Dock="Bottom" IsVisible="{TemplateBinding HasFooter}" Classes="lit"
                                     Background="{DynamicResource DataGridHeaderFillBrush}"
                                     BorderBrush="{DynamicResource DataGridHeaderEdgeBrush}"
                                     cui:PixelSnap.BorderThickness="0,1,0,0"
@@ -31,7 +31,7 @@
                                     <ContentControl Grid.Column="2" Content="{TemplateBinding FooterRight}"
                                                     HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </Grid>
-                            </Border>
+                            </cui:LitBorder>
 
                             <!-- EmptyText overlays the rows area (below the header), centred and italic. -->
                             <Panel>
@@ -46,7 +46,7 @@
                             </Panel>
                         </DockPanel>
                     </Border>
-                </Border>
+                </cui:LitBorder>
             </ControlTemplate>
         </Setter>
     </ControlTheme>

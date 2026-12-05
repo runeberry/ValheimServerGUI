@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:ValheimServerGUI.Localization"
              xmlns:c="using:ValheimServerGUI.App.Controls"
+             xmlns:cui="urn:caprilyn:ui"
              xmlns:conv="using:ValheimServerGUI.App.Converters"
              xmlns:vm="using:ValheimServerGUI.App.ViewModels"
              x:Class="ValheimServerGUI.App.Views.Tabs.ServerControlsView"
@@ -24,18 +25,17 @@
                              HelpText="{x:Static loc:Strings.ServerControls_Password_Help}"
                              Value="{Binding Form.Password}" ShowValue="{Binding Form.ShowPassword}"
                              IsInputEnabled="{Binding AllowServerChanges}">
-                <c:TextFormField.Affix>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
-                        <!-- Eye toggle (left of copy): open eye when shown, struck-through when hidden. -->
-                        <Button Command="{Binding Form.ToggleShowPasswordCommand}"
-                                ToolTip.Tip="{x:Static loc:Strings.ServerControls_ShowPassword_Tip}">
-                            <Image Width="16" Height="16"
-                                   Source="{Binding Form.ShowPassword, Converter={x:Static conv:ShowPasswordToIconConverter.Instance}}" />
-                        </Button>
-                        <c:CopyButton Text="{Binding Form.Password}"
-                                      ToolTip.Tip="{x:Static loc:Strings.ServerControls_CopyPassword_Tip}" />
-                    </StackPanel>
-                </c:TextFormField.Affix>
+                <c:TextFormField.EndCaps>
+                    <!-- Eye toggle (left of copy): open eye and latched while shown, struck-through when hidden. -->
+                    <Button Classes="icon" Command="{Binding Form.ToggleShowPasswordCommand}"
+                            cui:ButtonChrome.IsLatched="{Binding Form.ShowPassword}"
+                            ToolTip.Tip="{x:Static loc:Strings.ServerControls_ShowPassword_Tip}">
+                        <Image Width="16" Height="16"
+                               Source="{Binding Form.ShowPassword, Converter={x:Static conv:ShowPasswordToIconConverter.Instance}}" />
+                    </Button>
+                    <c:CopyButton Text="{Binding Form.Password}"
+                                  ToolTip.Tip="{x:Static loc:Strings.ServerControls_CopyPassword_Tip}" />
+                </c:TextFormField.EndCaps>
             </c:TextFormField>
 
             <!-- World | Join Options -->

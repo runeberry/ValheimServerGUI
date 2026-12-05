@@ -26,28 +26,8 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- A text field drawn as one box around a borderless text box and its end-cap buttons, which are its siblings rather
-         than its inner content, so locking the input (IsInputEnabled) leaves them usable. Drawn from the text box's own
-         container tokens; the parts inside wear the library's inner text box and input button themes. -->
-    <Style Selector="Border.fieldShell">
-        <Setter Property="Background" Value="{DynamicResource TextBoxContainerFillBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource TextBoxContainerEdgeBrush}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource TextBoxContainerCornerRadius}" />
-        <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
-        <Setter Property="ClipToBounds" Value="True" />
-        <Setter Property="cui:PixelSnap.BoxShadow" Value="{DynamicResource TextBoxContainerShadow}" />
-    </Style>
-    <Style Selector="Border.fieldShell TextBox">
-        <Setter Property="Theme" Value="{DynamicResource CaprilynInnerTextBox}" />
-        <Setter Property="Padding" Value="{DynamicResource InputPadding}" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Border.fieldShell Button">
-        <Setter Property="Theme" Value="{DynamicResource CaprilynInputButton}" />
-        <Setter Property="VerticalAlignment" Value="Stretch" />
-    </Style>
-    <Style Selector="Border.fieldShell Button.icon">
-        <Setter Property="Height" Value="NaN" />
+    <!-- An icon button joined to a field stands raised like the field's other parts. -->
+    <Style Selector="cui|InputGroup Button.icon">
+        <Setter Property="cui:ButtonChrome.Variant" Value="Default" />
     </Style>
 </Styles>

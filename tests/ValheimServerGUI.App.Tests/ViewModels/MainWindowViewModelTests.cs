@@ -320,7 +320,7 @@ public class MainWindowViewModelTests
         Assert.Equal("ValheimServerGUI", vm.Title);
 
         vm.LoadProfile(new ServerPreferences { ProfileName = "Nightshade" });
-        Assert.Equal("ValheimServerGUI — Nightshade", vm.Title);
+        Assert.Equal("ValheimServerGUI - Nightshade", vm.Title);
     }
 
     [Fact]

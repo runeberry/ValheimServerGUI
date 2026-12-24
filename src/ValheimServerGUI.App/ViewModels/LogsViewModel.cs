@@ -64,6 +64,10 @@ public partial class LogsViewModel : ViewModelBase
     /// <summary>Shows the save-file picker and writes the current view's lines (wired by the window).</summary>
     public event Func<LogView, IReadOnlyList<string>, Task>? SaveLogsRequested;
 
+    /// <summary>The file name offered when saving a view's logs. The timestamp keeps one save from replacing another.</summary>
+    public static string SuggestedFileName(LogView view)
+        => $"{PathExtensions.GetValidFileName(view.ToString(), addTimestamp: true)}.txt";
+
     /// <summary>Surfaces a warning (e.g. nothing to save).</summary>
     public event Action<string>? Warning;
 

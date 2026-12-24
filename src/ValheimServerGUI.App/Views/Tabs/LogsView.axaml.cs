@@ -47,7 +47,7 @@ public partial class LogsView : UserControl
         var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = Strings.Logs_SaveDialog_Title,
-            SuggestedFileName = $"{view}Logs.txt",
+            SuggestedFileName = LogsViewModel.SuggestedFileName(view),
             DefaultExtension = "txt",
         });
 

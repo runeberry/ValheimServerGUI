@@ -31,9 +31,6 @@
   <data name="Common_Close" xml:space="preserve">
     <value>Close</value>
   </data>
-  <data name="Common_Save" xml:space="preserve">
-    <value>Save</value>
-  </data>
   <data name="Common_Continue" xml:space="preserve">
     <value>Continue</value>
   </data>
@@ -136,7 +133,7 @@
     <value>Port</value>
   </data>
   <data name="ServerControls_Port_Help" xml:space="preserve">
-    <value>The UDP port to run on (1–65535). Valheim also uses the next port up.</value>
+    <value>The UDP port to run on (1–65535). Valheim will use the selected port and port+1 while running.</value>
   </data>
   <data name="ServerControls_Password_Label" xml:space="preserve">
     <value>Server Password</value>
@@ -487,7 +484,7 @@ TIP: You can also connect to "localhost", which is a little easier than typing "
   </data>
   <!-- Prompts -->
   <data name="Prompt_UnsavedChanges_Title" xml:space="preserve">
-    <value>Unsaved changes</value>
+    <value>Unsaved Changes</value>
   </data>
   <data name="Prompt_UnsavedChanges_DiscardMessage" xml:space="preserve">
     <value>You have unsaved changes. Discard them?</value>
@@ -842,7 +839,7 @@ If a name appears with a (!), it means that name may not be matched to the corre
     <value>Copy ID to clipboard</value>
   </data>
   <data name="ManagePlayers_EditName_Tip" xml:space="preserve">
-    <value>Edit player name</value>
+    <value>Edit Player Name</value>
   </data>
   <data name="ManagePlayers_CopyId_Tip" xml:space="preserve">
     <value>Copy ID to clipboard</value>
@@ -1077,11 +1074,8 @@ If you select a preset and change any individual settings, then the preset will 
   <data name="BugReport_Title" xml:space="preserve">
     <value>Submit a Bug Report</value>
   </data>
-  <data name="BugReport_Intro" xml:space="preserve">
-    <value>Describe the problem. A crash report with your app/OS details and recent logs is included.</value>
-  </data>
   <data name="BugReport_Description_Label" xml:space="preserve">
-    <value>Description</value>
+    <value>What's the problem? And how did you encounter it?</value>
   </data>
   <data name="BugReport_Description_Help" xml:space="preserve">
     <value>Describe the bug you're experiencing in detail, including:

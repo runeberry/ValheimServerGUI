@@ -78,4 +78,10 @@ public class LogsViewModelTests
 
         Assert.NotNull(warning);
     }
+
+    [Theory]
+    [InlineData(LogView.Server)]
+    [InlineData(LogView.Application)]
+    public void Suggested_file_name_has_the_view_and_a_timestamp(LogView view)
+        => Assert.Matches($@"^{view}_\d{{4}}-\d\d-\d\d_\d\d-\d\d-\d\dZ\.txt$", LogsViewModel.SuggestedFileName(view));
 }

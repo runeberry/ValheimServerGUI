@@ -201,7 +201,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public string Title => CurrentProfile is null
         ? AppConstants.ProductName
-        : $"{AppConstants.ProductName} — {CurrentProfile.ProfileName}";
+        : $"{AppConstants.ProductName} - {CurrentProfile.ProfileName}";
 
     public ObservableCollection<string> Profiles { get; } = new();
 

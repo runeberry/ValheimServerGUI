@@ -294,15 +294,21 @@ namespace ValheimServerGUI.Core.Tests.Game
             }
         }
 
-        // The run-command log line shows the variables as typed, ahead of the command, and still masks the password.
+        // The run-command log line names the variables ahead of the command, but never shows a value the user typed: logs go into bug reports.
         [Fact]
-        public void Start_LogsTheRunCommand_WithEnvironmentVariablesFirst()
+        public void Start_LogsTheRunCommand_WithoutTheUsersValues()
         {
-            _server.Start(Options(o => o.EnvironmentVariables = @"  MY_FLAG=1 MY_PATH=""/opt/my dir""  "));
+            _server.Start(Options(o =>
+            {
+                o.EnvironmentVariables = @"  MY_FLAG=secret1 MY_PATH=""/secret2 dir""  ";
+                o.AdditionalArgs = @" -nolog -token secret3 -key=secret4 -motd ""secret5 -secret6"" -k=""secret7 x"" ""secret8 ";
+            }));
 
             var line = Assert.Single(_appLogger.Messages, m => m.StartsWith("Server run command:"));
             // The test logger renders string properties quoted; the app's sink renders them as-is.
-            Assert.StartsWith(@"Server run command: MY_FLAG=1 MY_PATH=""/opt/my dir"" """, line);
+            Assert.StartsWith(@"Server run command: MY_FLAG=***** MY_PATH=***** """, line);
+            Assert.Contains(" -nolog -token ***** -key=***** -motd ***** -k=***** *****", line);
+            Assert.DoesNotContain("secret", line);
             Assert.Contains(_exe, line);
             Assert.DoesNotContain("hunter2", line);
         }
@@ -740,10 +746,35 @@ namespace ValheimServerGUI.Core.Tests.Game
             _server.Start(Options());
             FeedLog("Game server connected");
             FeedLog("World saved ( 12.5ms )");
+            FeedLog("Session \"Srv\" with join code 123456 and IP 1.2.3.4:2456 is active with 0 player(s)");
             Assert.Equal(12.5m, Assert.Single(_server.RecentWorldSaves).DurationMs);
+            Assert.Equal("123456", _server.InviteCode);
 
             _processProvider.SimulateExit();
             Assert.Null(_server.InviteCode);
+        }
+        // The process ends by itself, on another thread, at the moment the user presses Stop or Restart.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExitWhileStoppingBegins_EndsStopped(bool restart)
+        {
+            _server.Start(Options());
+            FeedLog("Game server connected");
+            Thread? exit = null;
+            _appLogger.LogReceived += message =>
+            {
+                if (exit is not null || !(message.Contains("Stopping server") || message.Contains("Restarting server"))) return;
+                exit = new Thread(_processProvider.SimulateExit);
+                exit.Start();
+                exit.Join(200); // long enough for an exit that is not held back
+            };
+
+            if (restart) _server.Restart();
+            else _server.Stop();
+
+            Assert.True(exit!.Join(5000));
+            Assert.Equal(ServerStatus.Stopped, _server.Status);
         }
     }
 }

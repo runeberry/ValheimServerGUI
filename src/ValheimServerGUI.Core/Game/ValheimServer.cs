@@ -190,13 +190,14 @@ namespace ValheimServerGUI.Game
             // Parsed before anything launches, so malformed input stops the start here.
             var profileEnvironment = EnvironmentVariableParser.Parse(options.EnvironmentVariables);
 
-            // The profile's variables are logged as typed, ahead of the command, the way a shell would run it.
-            var envPrefix = string.IsNullOrWhiteSpace(options.EnvironmentVariables) ? string.Empty : options.EnvironmentVariables.Trim() + " ";
+            // The profile's variables are logged ahead of the command, the way a shell would run it. Only their names:
+            // logs are attached to bug reports, and a value may be a token or a key.
+            var envPrefix = string.Concat(profileEnvironment.Select(v => $"{v.Key}={Masked} "));
             ApplicationLogger.Information(
                 @"Server run command: {envPrefix:l}""{exePath}"" {processArgs}",
                 envPrefix,
                 exePath,
-                CleanArgsForLogging(processArgs));
+                CleanArgsForLogging(processArgs, options.AdditionalArgs));
 
             // Before anything launches: a failed list backup throws here and the server is not started.
             SyncAccessLists(options, adoptExternalChanges);
@@ -239,9 +240,13 @@ namespace ValheimServerGUI.Game
             process.Exited += (obj, e) =>
             {
                 bepInExLog?.Complete();
-                ProcessKey = null;
-                InviteCode = null;
-                Status = ServerStatus.Stopped;
+                // Under the lock, so a stop being requested at this moment cannot put Stopping over the final Stopped.
+                lock (LifecycleLock)
+                {
+                    ProcessKey = null;
+                    InviteCode = null;
+                    Status = ServerStatus.Stopped;
+                }
             };
 
             ServerLogger = new ValheimServerLogger(options, PathResolver);
@@ -337,9 +342,10 @@ namespace ValheimServerGUI.Game
             // The server can reach a running state if you attempt to stop it late in the
             // startup process, so avoid changing status from "Stopping" -> "Running".
             // It will still stop after it fully starts up.
-            if (Status == ServerStatus.Stopping) return;
-
-            Status = ServerStatus.Running;
+            lock (LifecycleLock)
+            {
+                if (Status == ServerStatus.Starting) Status = ServerStatus.Running;
+            }
         }
 
         private void OnWorldSaved(object? sender, decimal timeMs)
@@ -581,8 +587,21 @@ namespace ValheimServerGUI.Game
             return $"\"{escaped}\"";
         }
 
-        private static string CleanArgsForLogging(string processArgs)
+        private const string Masked = "*****";
+
+        private static string CleanArgsForLogging(string processArgs, string? additionalArgs)
         {
+            // The user's own arguments come last, exactly as typed. Their values may be secrets, so only the names of
+            // options are kept.
+            if (!string.IsNullOrWhiteSpace(additionalArgs))
+            {
+                var masked = Regex.Replace(additionalArgs, @"(?:""[^""]*(?:""|$)|[^\s""])+",
+                    arg => Regex.Match(arg.Value, @"^[-+][\w-]+(?==|$)") is { Success: true } option
+                        ? option.Value + (option.Length < arg.Length ? "=" + Masked : string.Empty)
+                        : Masked);
+                processArgs = processArgs[..^additionalArgs.Length] + masked;
+            }
+
             // Don't print server password to logs. A backslash escapes the character after it, so an escaped quote
             // inside the password does not end the match.
             processArgs = Regex.Replace(processArgs, @"-password ""(?:\\.|[^""\\])*""", @"-password ""*****""");

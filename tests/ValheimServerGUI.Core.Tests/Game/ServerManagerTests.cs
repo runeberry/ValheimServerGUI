@@ -185,4 +185,23 @@ public sealed class ServerManagerTests : IDisposable
         Assert.Equal(ServerStatus.Stopped, server.Status);
         Assert.Empty(mgr.All);
     }
+    [Fact]
+    public async Task StopAllAndDispose_during_a_restart_cancels_the_relaunch()
+    {
+        var mgr = NewManager();
+        var server = mgr.GetOrCreate("A");
+        server.Start(Options());
+        server.Logger!.Information("Game server connected");
+        var original = _lastProcessProvider.LastProcess;
+        server.Restart();
+        _lastProcessProvider.SimulateExit();
+        Assert.True(server.IsRestartPending);
+
+        await Task.Run(mgr.StopAllAndDispose, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        await Task.Delay(1000, TestContext.Current.CancellationToken); // twice the relaunch delay
+        Assert.Same(original, _lastProcessProvider.LastProcess);
+        Assert.Equal(ServerStatus.Stopped, server.Status);
+    }
 }

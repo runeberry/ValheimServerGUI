@@ -1082,7 +1082,7 @@ If you select a preset and change any individual settings, then the preset will 
 - A detailed description of the problem you're experiencing
 - Any steps required to reproduce the bug
 
-Your bug report will be submitted alongside some details about your computer, which version you're running, etc. to help us further troubleshoot the problem. No personal or identifying details about your computer will be collected.</value>
+Your report will include recent application logs and some details about your computer. Logs can contain folder paths, server and world names, and player IDs.</value>
   </data>
   <data name="BugReport_Contact_Label" xml:space="preserve">
     <value>(Optional) Contact details for follow-up</value>

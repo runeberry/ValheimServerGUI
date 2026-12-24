@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Headless.XUnit;
 using Microsoft.Extensions.DependencyInjection;
 using ValheimServerGUI.App.Services;
 using ValheimServerGUI.App.Tests.Fakes;
@@ -103,7 +104,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         server.Logger!.Information("Game server connected"); // parser promotes Starting → Running
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Switching_targets_an_independent_server_per_profile()
     {
         var (vm, mgr, _) = Build("A", "B");
@@ -120,7 +121,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal(2, mgr.All.Count);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Switching_to_a_running_profile_seeds_the_stop_gates_with_no_event()
     {
         var (vm, mgr, _) = Build("A", "B");
@@ -136,7 +137,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.False(vm.AllowServerChanges); // fields locked while the selected server runs
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void A_background_servers_status_change_does_not_drive_the_switched_away_window()
     {
         var (vm, mgr, _) = Build("A", "B");
@@ -156,7 +157,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
 
     // A role change while the server runs is committed immediately — persisted to the profile
     // and projected onto the running server's list files (which it re-reads within seconds).
-    [Fact]
+    [AvaloniaFact]
     public void Role_change_while_running_saves_immediately_and_regenerates_files()
     {
         var (vm, mgr, serverPrefs) = Build("A");
@@ -174,7 +175,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
 
     // Saving the global player defaults (Manage Players) re-resolves a RUNNING server's roles and regenerates its
     // list files, with no profile edit involved.
-    [Fact]
+    [AvaloniaFact]
     public void Saving_player_defaults_live_applies_to_a_running_server()
     {
         var (vm, mgr, _) = Build("A");
@@ -189,7 +190,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
     }
 
     // The override still wins on the running server: a permitted override beats an admin default.
-    [Fact]
+    [AvaloniaFact]
     public void Live_applied_defaults_respect_the_profile_overrides()
     {
         var (vm, mgr, serverPrefs) = Build("A");
@@ -207,7 +208,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
     }
 
     // Unrelated user-preference saves (e.g. LastActiveProfile) must not regenerate a running server's files.
-    [Fact]
+    [AvaloniaFact]
     public void Unchanged_defaults_do_not_regenerate_the_files()
     {
         var (vm, mgr, _) = Build("A");
@@ -232,7 +233,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
     }
 
     // While stopped, a role change stays in the ordinary dirty/Save flow — no immediate persist.
-    [Fact]
+    [AvaloniaFact]
     public void Role_change_while_stopped_is_deferred_to_save()
     {
         var (vm, _, serverPrefs) = Build("A");
@@ -245,7 +246,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Empty(serverPrefs.LoadPreferences("A")!.PlayerRoles);           // not persisted yet
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Switching_repoints_the_logs_buffer()
     {
         var (vm, mgr, _) = Build("A", "B");
@@ -263,7 +264,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Contains("hello-A", vm.Logs.CurrentLines);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Clean_switch_does_not_prompt()
     {
         var (vm, _, _) = Build("A", "B");
@@ -279,7 +280,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal("B", vm.CurrentProfile?.ProfileName);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Dirty_switch_cancel_aborts_and_keeps_the_current_profile()
     {
         var (vm, _, _) = Build("A", "B");
@@ -296,7 +297,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal("A", vm.CurrentProfile?.ProfileName); // stayed on A
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Dirty_switch_save_persists_then_switches()
     {
         var (vm, _, serverPrefs) = Build("A", "B");
@@ -312,7 +313,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal("editedA", serverPrefs.LoadPreferences("A")?.Name); // A was saved before switching
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Refreshing_profiles_with_an_unchanged_name_set_reconciles_in_place()
     {
         var (vm, _, serverPrefs) = Build("A", "B");
@@ -333,7 +334,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal(new[] { "A", "B" }, vm.Profiles);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Refreshing_profiles_inserts_a_new_name_in_sorted_order_without_a_reset()
     {
         var (vm, _, serverPrefs) = Build("A", "C");
@@ -351,7 +352,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal(new[] { "A", "B", "C" }, vm.Profiles); // inserted between A and C
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Switch_to_the_current_profile_is_a_no_op_without_prompting()
     {
         var (vm, _, _) = Build("A");
@@ -367,7 +368,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.False(prompted);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Saved_changes_do_not_prompt_but_later_ones_do()
     {
         var (vm, _, serverPrefs) = Build("A", "B");
@@ -385,7 +386,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         Assert.Equal(1, prompted);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Details_follow_the_server_across_profile_switches()
     {
         var (vm, mgr, _) = Build("A", "B");
@@ -415,7 +416,7 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         vm.Details.SetActive(false);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Stop_is_offered_during_a_restart_and_cancels_the_relaunch()
     {
         var (vm, mgr, _) = Build("A");

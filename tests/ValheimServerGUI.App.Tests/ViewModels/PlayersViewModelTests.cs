@@ -491,4 +491,25 @@ public class PlayersViewModelTests
         Assert.Same(selected, vm.Players[0]);
         Assert.Same(selected, vm.SelectedPlayer);
     }
+    [AvaloniaTheory]
+    [InlineData(PlayerStatus.Online, PlayerStatus.Offline)]
+    [InlineData(PlayerStatus.Offline, PlayerStatus.Online)]
+    public void The_remove_button_follows_the_selected_players_status(PlayerStatus from, PlayerStatus to)
+    {
+        var repo = new FakePlayerDataRepository();
+        var player = new PlayerInfo { Platform = "Steam", PlayerId = "1", PlayerName = "A", PlayerStatus = from };
+        repo.Upsert(player);
+        var vm = NewVm(repo);
+        vm.SelectedPlayer = vm.Players[0];
+        var button = new Avalonia.Controls.Button { Command = vm.RemoveCommand };
+        var window = new Avalonia.Controls.Window { Content = button };
+        window.Show();
+        Assert.Equal(from == PlayerStatus.Offline, button.IsEffectivelyEnabled);
+
+        player.PlayerStatus = to;
+        repo.Upsert(player);
+
+        Assert.Equal(to == PlayerStatus.Offline, button.IsEffectivelyEnabled);
+        window.Close();
+    }
 }

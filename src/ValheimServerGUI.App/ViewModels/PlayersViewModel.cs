@@ -263,7 +263,10 @@ public partial class PlayersViewModel : ViewModelBase
             row.Update(player);
             ApplyRole(row);
             if (ReferenceEquals(SelectedPlayer, row))
+            {
                 OnPropertyChanged(nameof(CanRemove)); // offline-ness may have changed
+                RemoveCommand.NotifyCanExecuteChanged();
+            }
         }
         else
         {

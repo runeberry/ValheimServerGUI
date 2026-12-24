@@ -608,4 +608,72 @@ public sealed class PlayerListSafetyTests : IDisposable
         Assert.True(ListContains(Banned, SteamA));
         Assert.True(ListContains(Admin, SteamB));
     }
+    // ===== A profile without roles, over files VSG wrote =====
+
+    [AvaloniaTheory]
+    [InlineData(RoleConflictChoice.UseServerProfile, true)]
+    [InlineData(RoleConflictChoice.UseServerProfile, false)]
+    [InlineData(RoleConflictChoice.UseRolesFromFile, true)]
+    [InlineData(RoleConflictChoice.Cancel, true)]
+    public async Task A_recreated_profile_never_silently_clears_the_lists(RoleConflictChoice choice, bool isManual)
+    {
+        var h = Build(ProfileWith((SteamA, PlayerRole.Banned), (SteamB, PlayerRole.Admin)));
+        await StartRunningAsync(h);
+        Stop(h);
+        var before = SnapshotEntries();
+        var recreated = h.Vm.BuildPreferences();
+        recreated.PlayerRoles.Clear();
+        _serverPrefs.SavePreferences(recreated);
+        h.Vm.LoadProfile(recreated);
+        h.ConflictResult = choice;
+
+        await h.Vm.StartServerAsync(isManual);
+
+        Assert.Equal(choice == RoleConflictChoice.Cancel ? ServerStatus.Stopped : ServerStatus.Starting, h.Vm.Server!.Status);
+        Assert.Equal(isManual ? new[] { string.Format(Strings.Import_RoleConflict_Message, 2) } : Array.Empty<string>(), h.ConflictBodies);
+        AssertNoEntryLost(before);
+        Assert.Equal(choice != RoleConflictChoice.UseServerProfile, ListContains(Banned, SteamA));
+        if (choice == RoleConflictChoice.UseRolesFromFile)
+            Assert.Equal(PlayerRole.Banned, _serverPrefs.LoadPreferences("Safety")!.PlayerRoles[$"Steam:{SteamA}"].Role);
+    }
+
+    [AvaloniaFact]
+    public async Task Clearing_the_lists_is_aborted_when_they_cannot_be_backed_up()
+    {
+        var h = Build(ProfileWith((SteamA, PlayerRole.Admin)));
+        await StartRunningAsync(h);
+        Stop(h);
+        Directory.CreateDirectory(ListPath("adminlist.bak.txt"));
+        for (var i = 2; i <= 5; i++) Directory.CreateDirectory(ListPath($"adminlist.bak.{i}.txt"));
+        h.Vm.Form.SetRole(Steam(SteamA), null);
+
+        await h.Vm.StartServerAsync(isManual: true);
+
+        Assert.Equal(ServerStatus.Stopped, h.Vm.Server!.Status);
+        Assert.True(ListContains(Admin, SteamA));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Roles_adopted_from_the_files_are_saved_to_the_profile(bool onLoad)
+    {
+        // Checked at the moment of each save: the in-memory fake shares instances, so reading it back proves nothing.
+        var saved = false;
+        _serverPrefs.PreferencesSaved += (_, profiles)
+            => saved |= profiles.Any(p => p.ProfileName == "Safety" && p.PlayerRoles.ContainsKey($"Steam:{SteamA}"));
+        if (onLoad) Seed(Banned, SteamA);
+        var h = Build();
+        var prefs = _userPrefs.LoadPreferences();
+        prefs.SaveProfileOnStart = false;
+        _userPrefs.SavePreferences(prefs);
+        if (!onLoad)
+        {
+            Seed(Banned, SteamA);
+            await StartAsync(h);
+        }
+
+        Assert.Equal(PlayerRole.Banned, h.Vm.Form.GetOverride($"Steam:{SteamA}"));
+        Assert.True(saved);
+    }
 }

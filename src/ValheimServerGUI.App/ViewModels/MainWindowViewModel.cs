@@ -837,16 +837,25 @@ public partial class MainWindowViewModel : ViewModelBase
         _logger.Information("Player-list import applied: {count} role change(s), usePermittedList={mode}.",
             plan.UpdateCount, plan.UsePermittedList);
 
+        // A silent import happens once: from the next start on, the files hold what VSG wrote. Left unsaved, the roles
+        // would be gone when the profile is next loaded.
+        if (!interactive && CurrentProfile is { } profile && _serverPrefs.LoadPreferences(profile.ProfileName) is { } saved)
+        {
+            Form.ApplyRolesTo(saved);
+            _serverPrefs.SavePreferences(saved);
+        }
+
         if (interactive) await ShowMessageAsync(Strings.Import_Title, string.Format(Strings.Import_Updated, plan.UpdateCount));
     }
 
     /// <summary>
     /// Reconciles the on-disk list files with the profile before Core writes them at start. Returns false to abort
     /// the start. Three steps: (1) back up a stray non-empty permittedlist.txt in open mode (abort if it can't be
-    /// moved); (2) adopt the files wholesale when no roles exist yet and VSG has never written them, else adopt what changed in them since VSG's
-    /// last write; (3) on a conflict (a changed entry that disagrees with the profile), let the user keep the
-    /// profile (Core backs the file up before overwriting it), keep the files' roles, or cancel. Non-interactive
-    /// (auto-start or an unwired prompt) keeps the profile.
+    /// moved); (2) adopt the files wholesale when no roles exist yet and VSG has never written them, else adopt what
+    /// changed in them since VSG's last write; (3) when a changed entry disagrees with the profile, or a profile
+    /// without any roles would clear the files, let the user keep the profile (Core backs the file up before
+    /// overwriting it), keep the files' roles, or cancel. Non-interactive (auto-start or an unwired prompt) keeps the
+    /// profile.
     /// </summary>
     private async Task<bool> ResolveListSafetyBeforeStartAsync(ValheimServerOptions options, bool isManual)
     {
@@ -877,6 +886,7 @@ public partial class MainWindowViewModel : ViewModelBase
             return true;
         }
 
+        var hadNoRoles = Form.PlayerRoles.Count == 0 && defaults.Count == 0;
         ReconcileResult report;
         try
         {
@@ -891,13 +901,11 @@ public partial class MainWindowViewModel : ViewModelBase
         foreach (var line in report.LogLines) _logger.Information("{line}", line);
         if (report.Changed) Form.ApplyImport(report.Overrides, Form.UsePermittedList);
 
+        if (hadNoRoles && !await ConfirmClearingListsAsync(savedir, defaults, isManual)) return false;
+
         if (report.Conflicts.Count == 0) return true;
 
-        var choice = (isManual && ConflictPrompt is not null)
-            ? await ConflictPrompt(string.Format(Strings.Import_RoleConflict_Message, report.Conflicts.Count))
-            : RoleConflictChoice.UseServerProfile; // non-interactive / unwired: the profile wins
-
-        switch (choice)
+        switch (await ChooseRolesAsync(report.Conflicts.Count, isManual))
         {
             case RoleConflictChoice.Cancel:
                 _logger.Information("Server start cancelled at the role-conflict prompt.");
@@ -915,6 +923,38 @@ public partial class MainWindowViewModel : ViewModelBase
                 return true;
         }
     }
+
+    // A profile without any roles may have had its last one removed on purpose, or may be new, or replace one that was
+    // lost, while VSG's earlier entries are still in the files. Only the user can tell, and the files may be the only
+    // copy of those roles, so ask, and back them up if they are to go. False = the user cancelled.
+    private async Task<bool> ConfirmClearingListsAsync(
+        string savedir, IReadOnlyDictionary<string, PlayerDefaultEntry> defaults, bool isManual)
+    {
+        var inFiles = _import.BuildImport(savedir, Form.PlayerRoles, Form.UsePermittedList, defaults).Roles;
+        var dropped = inFiles.Keys.Count(key => !Form.PlayerRoles.ContainsKey(key));
+        if (dropped == 0) return true;
+
+        switch (await ChooseRolesAsync(dropped, isManual))
+        {
+            case RoleConflictChoice.Cancel:
+                _logger.Information("Server start cancelled at the role-conflict prompt.");
+                return false;
+
+            case RoleConflictChoice.UseRolesFromFile:
+                await RunImportAsync(interactive: false);
+                return true;
+
+            default:
+                _import.DisownEntries(savedir);
+                _logger.Warning("The profile has no player roles; {count} role(s) in the list files will be backed up and cleared.", dropped);
+                return true;
+        }
+    }
+
+    private async Task<RoleConflictChoice> ChooseRolesAsync(int playerCount, bool isManual)
+        => isManual && ConflictPrompt is not null
+            ? await ConflictPrompt(string.Format(Strings.Import_RoleConflict_Message, playerCount))
+            : RoleConflictChoice.UseServerProfile; // non-interactive / unwired: the profile wins
 
     /// <summary>The form merged onto the current profile's saved prefs (or new prefs if it has none).</summary>
     public ServerPreferences BuildPreferences()

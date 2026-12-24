@@ -35,6 +35,12 @@ namespace ValheimServerGUI.Game
         /// <summary>Records that VSG itself moved the list file away, so its missing entries are not later read as removals made by someone else.</summary>
         void RecordListMovedAside(string saveDataFolder, PlayerAccessList list);
 
+        /// <summary>
+        /// Stops treating the entries now in the files as VSG's own, so the next rewrite backs up a file before dropping
+        /// any of them.
+        /// </summary>
+        void DisownEntries(string saveDataFolder);
+
         /// <summary>Builds the wholesale file→roles import plan (see the type remarks). Never mutates state.</summary>
         ImportPlan BuildImport(
             string saveDataFolder,
@@ -121,6 +127,9 @@ namespace ValheimServerGUI.Game
             var entries = baseline.Entries.Where(kvp => kvp.Key != list).ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
             _baselines.Save(saveDataFolder, new PlayerListBaseline(entries));
         }
+
+        public void DisownEntries(string saveDataFolder)
+            => _baselines.Save(saveDataFolder, new PlayerListBaseline(new Dictionary<PlayerAccessList, IReadOnlyList<string>>()));
 
         public ImportPlan BuildImport(
             string saveDataFolder,

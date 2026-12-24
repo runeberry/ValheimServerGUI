@@ -9,10 +9,8 @@ using Xunit;
 
 namespace ValheimServerGUI.App.Tests.Views;
 
-// A text box paired with a taller sibling (browse/copy button, show toggle) must not stretch vertically.
-// Every field's visible input box must be the same height — for a plain field that box is the TextBox; for a
-// shell-wrapped field (FilenameFormField) it is the outlined Border.fieldShell that hosts the chromeless box +
-// end-caps.
+// Every field's text box is the same height, whether it stands alone or is joined to end-cap buttons, and the
+// end-caps are exactly as tall as the box they are joined to.
 public class TextFieldUniformHeightTests
 {
     private static void Realize(Control field)
@@ -20,38 +18,37 @@ public class TextFieldUniformHeightTests
         var window = new Window { Width = 400, Height = 200, Content = field };
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        window.Measure(new Size(400, 200));
-        window.Arrange(new Rect(new Size(400, 200)));
     }
 
     private static TextBox Box(Control field) =>
         field.GetVisualDescendants().OfType<TextBox>().First();
 
-    private static Border Shell(Control field) =>
-        field.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("fieldShell"));
+    private static Button[] Buttons(Control field) =>
+        field.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible).ToArray();
 
     [AvaloniaFact]
-    public void Input_boxes_are_uniform_height_regardless_of_trailing_content()
+    public void Input_boxes_are_uniform_height_with_or_without_end_caps()
     {
         var plainField = new TextFormField { LabelText = "Name", Value = "x" };
-        var withTrailingField = new TextFormField
-        {
-            LabelText = "Password", Value = "x",
-            TrailingContent = new CheckBoxFormField { LabelText = "Show" },
-        };
-        var filenameField = new FilenameFormField { LabelText = "Exe", Value = "x" };
+        var iconCapsField = new TextFormField { LabelText = "Password", Value = "x" };
+        iconCapsField.EndCaps.Add(new CopyButton());
+        iconCapsField.EndCaps.Add(new OpenButton());
+        var filenameField = new FilenameFormField { LabelText = "Exe", Value = "x", ShowOpenFolder = true };
 
         Realize(plainField);
-        Realize(withTrailingField);
+        Realize(iconCapsField);
         Realize(filenameField);
 
         var plainHeight = Box(plainField).Bounds.Height;
+        Assert.True(plainHeight > 0);
 
-        // Two bare boxes must match exactly.
-        Assert.Equal(plainHeight, Box(withTrailingField).Bounds.Height);
-        // The shell (border + chromeless box) matches a bare box to within a pixel of border/metric rounding.
-        Assert.True(System.Math.Abs(plainHeight - Shell(filenameField).Bounds.Height) <= 1,
-            $"shell height {Shell(filenameField).Bounds.Height} should match plain box {plainHeight} within 1px");
+        foreach (var field in new Control[] { iconCapsField, filenameField })
+        {
+            Assert.Equal(plainHeight, Box(field).Bounds.Height);
+            var caps = Buttons(field);
+            Assert.Equal(2, caps.Length);
+            Assert.All(caps, b => Assert.Equal(plainHeight, b.Bounds.Height));
+        }
         Assert.Equal(Box(plainField).Padding, Box(filenameField).Padding); // same inner text inset
     }
 }

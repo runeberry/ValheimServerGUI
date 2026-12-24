@@ -43,14 +43,11 @@ public class FieldInputLockTests
         => field.GetVisualDescendants().OfType<Button>().Single(b => (ToolTip.GetTip(b) as string) == Strings.Controls_OpenThisFolder_Tip);
 
     [AvaloniaFact]
-    public void TextFormField_input_lock_leaves_the_affix_usable()
+    public void TextFormField_input_lock_leaves_the_end_caps_usable()
     {
-        var field = Show(new TextFormField
-        {
-            LabelText = "Password",
-            IsInputEnabled = false,
-            Affix = new Button { Classes = { "affix" }, Content = "Copy" },
-        });
+        var field = new TextFormField { LabelText = "Password", IsInputEnabled = false };
+        field.EndCaps.Add(new Button { Content = "Copy" });
+        Show(field);
 
         Assert.False(Input(field).IsEffectivelyEnabled);
         Assert.True(field.GetVisualDescendants().OfType<Button>().Single().IsEffectivelyEnabled);

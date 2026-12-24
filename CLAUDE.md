@@ -2,8 +2,8 @@
 
 ## UI: the theme is Caprilyn UI
 
-The app's only theme is [Caprilyn UI](https://forge.nuffle.me/runeberry/caprilyn-ui), built from the `lib/caprilyn-ui`
-git submodule (clone with `--recurse-submodules`, or run `git submodule update --init`). It themes every stock control;
+The app's only theme is [Caprilyn UI](https://forge.nuffle.me/runeberry/caprilyn-ui), taken as the `Caprilyn.UI` and
+`Caprilyn.UI.DataGrid` packages from the feed in `NuGet.config` (keep both at one version). It themes every stock control;
 there is no Fluent theme, so Fluent resource keys (`SystemControl*`, `TextControl*`, …) resolve to nothing. A look value
 in the app reads a Caprilyn token by the surface it sits on: `PanelL0TextSecondaryBrush` on the window,
 `TabL1TextSecondaryBrush` inside a tab, `LinkTextBrush` for links. `ResourceKeyTests` fails on any key the app reads that

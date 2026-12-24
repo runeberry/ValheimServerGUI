@@ -84,6 +84,9 @@ public partial class App : Application
 
     private PreferencesNotices? _preferencesNotices;
 
+    /// <summary>Completes once any settings problem found during startup has been shown and closed.</summary>
+    internal Task StartupNoticesClosed => _preferencesNotices?.StartupNoticesClosed ?? Task.CompletedTask;
+
     // Kept for the app's lifetime: a registration stops working once it is collected.
     private readonly List<PosixSignalRegistration> _signalRegistrations = new();
     private bool _terminating;

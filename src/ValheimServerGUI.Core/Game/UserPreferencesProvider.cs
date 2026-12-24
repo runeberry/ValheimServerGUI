@@ -27,7 +27,7 @@ namespace ValheimServerGUI.Game
         /// <summary>The file was damaged; it was moved to <see cref="PreferencesProblem.Detail"/> and defaults are in use.</summary>
         Damaged,
 
-        /// <summary>The file cannot be read (<see cref="PreferencesProblem.Detail"/> says why). Nothing is saved until it can be.</summary>
+        /// <summary>The file cannot be read (<see cref="PreferencesProblem.Detail"/> says why). Nothing is saved until the app is restarted.</summary>
         Unreadable,
 
         /// <summary>The file could not be written (<see cref="PreferencesProblem.Detail"/> says why).</summary>
@@ -41,6 +41,11 @@ namespace ValheimServerGUI.Game
         private readonly IValheimPathResolver PathResolver;
         private readonly string UserPrefsFilePath;
         private readonly string LegacyPath;
+
+        // Why the file could not be read, once that has happened. From then on the app runs on defaults and saves nothing:
+        // a save made after the file became readable would replace the real profiles with the defaults. The file is not
+        // read again either, which would mix real and default settings, and wait out the read retries every time.
+        private volatile string? UnreadableReason;
 
         public UserPreferencesProvider(ILogger logger, IValheimPathResolver pathResolver) : base(logger)
         {
@@ -89,9 +94,10 @@ namespace ValheimServerGUI.Game
 
         private bool SaveInternal(UserPreferences preferences)
         {
-            if (preferences.IsStandIn)
+            if (UnreadableReason is { } reason)
             {
-                Logger.Warning("User preferences not saved: {filePath} could not be read, and saving would overwrite it", UserPrefsFilePath);
+                Logger.Warning("User preferences not saved: {filePath} could not be read earlier, and saving could overwrite it", UserPrefsFilePath);
+                ReportProblem(PreferencesProblemKind.SaveFailed, reason);
                 return false;
             }
 
@@ -121,6 +127,8 @@ namespace ValheimServerGUI.Game
 
         private UserPreferences LoadInternalCore()
         {
+            if (UnreadableReason is not null) return new UserPreferences();
+
             try
             {
                 if (!File.Exists(UserPrefsFilePath))
@@ -140,9 +148,11 @@ namespace ValheimServerGUI.Game
             }
             catch (Exception e)
             {
+                // Set first: the application logger loads the preferences to configure itself.
+                UnreadableReason = e.Message;
                 Logger.Error(e, "Failed to load user preferences");
                 ReportProblem(PreferencesProblemKind.Unreadable, e.Message);
-                return new UserPreferences { IsStandIn = true };
+                return new UserPreferences();
             }
         }
 

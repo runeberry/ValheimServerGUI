@@ -33,7 +33,17 @@ public sealed class PreferencesSafetyTests : IDisposable
 
     private string PrefsFile => _paths.UserPrefsFilePath;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            // The application logger keeps its log file open, and Windows won't delete an open file.
+        }
+    }
 
     private void SaveProfiles(params string[] names)
     {
@@ -41,6 +51,10 @@ public sealed class PreferencesSafetyTests : IDisposable
         prefs.Servers.AddRange(names.Select(n => new ServerPreferences { ProfileName = n }));
         _provider.SavePreferences(prefs);
     }
+
+    /// <summary>The preferences as the next run of the app would load them.</summary>
+    private UserPreferences LoadAfterRestart()
+        => new UserPreferencesProvider(new LoggerConfiguration().CreateLogger(), _paths).LoadPreferences();
 
     private IEnumerable<string> ProfileNames() => _provider.LoadPreferences().Servers.Select(s => s.ProfileName);
 
@@ -57,9 +71,28 @@ public sealed class PreferencesSafetyTests : IDisposable
         // Saving what was loaded while the file was unreadable, as every load-change-save caller does.
         standIn.LastActiveProfile = "A";
         _provider.SavePreferences(standIn);
+        Assert.Equal(PreferencesProblemKind.SaveFailed, _problems.Last().Kind);
 
-        Assert.Equal(new[] { "A", "B" }, ProfileNames());
+        Assert.Empty(ProfileNames()); // defaults until the restart, not a mix of both
+        Assert.Equal(new[] { "A", "B" }, LoadAfterRestart().Servers.Select(s => s.ProfileName));
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(PrefsFile)!)); // nothing was moved aside
+    }
+
+    // The app creates a default profile when it finds none, which must not replace the real one of the same name.
+    [Fact]
+    public void A_file_that_becomes_readable_again_is_still_not_saved_over()
+    {
+        SaveProfiles("Default");
+        var servers = new ServerPreferencesProvider(_provider, new LoggerConfiguration().CreateLogger());
+        var real = servers.LoadPreferences("Default")!;
+        real.WorldName = "Midgard";
+        servers.SavePreferences(real);
+
+        using (new FileStream(PrefsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.Empty(servers.LoadPreferences());
+        servers.SavePreferences(ServerPreferences.CreateNew("Default"));
+
+        Assert.Equal("Midgard", Assert.Single(LoadAfterRestart().Servers).WorldName);
     }
 
     [Theory]

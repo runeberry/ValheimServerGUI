@@ -7,12 +7,6 @@ namespace ValheimServerGUI.Game
     {
         public static UserPreferences GetDefault() => new();
 
-        /// <summary>
-        /// True for the stand-in defaults used while the preferences file exists but cannot be read. They must never be
-        /// saved: that would replace the user's real profiles with nothing.
-        /// </summary>
-        internal bool IsStandIn { get; init; }
-
         // Default paths are OS-specific: UserPreferencesProvider fills these from IValheimPathResolver
         // when a loaded value is blank (see ApplyPathDefaults).
         public string ServerExePath { get; set; } = string.Empty;

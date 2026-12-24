@@ -11,8 +11,8 @@ namespace ValheimServerGUI.App.Startup;
 
 /// <summary>
 /// Tells the user when their preferences could not be loaded or saved. Problems found before the first window opens are
-/// held until <see cref="ShowOver"/>. The app loads and saves often, so each kind of problem is shown once until a save
-/// succeeds.
+/// held until <see cref="ShowOver"/>. The app loads often, so a file that cannot be used is reported once. A failed save is
+/// reported every time, except while another notice is still waiting or open.
 /// </summary>
 internal sealed class PreferencesNotices
 {
@@ -21,6 +21,10 @@ internal sealed class PreferencesNotices
     private readonly Queue<PreferencesProblem> _pending = new();
     private Func<string, string, Task>? _show;
     private bool _showing;
+    private readonly TaskCompletionSource _startupNoticesClosed = new();
+
+    /// <summary>Completes once the problems found during startup have been shown and closed.</summary>
+    public Task StartupNoticesClosed => _startupNoticesClosed.Task;
 
     public PreferencesNotices(IUserPreferencesProvider userPrefs)
     {
@@ -28,14 +32,13 @@ internal sealed class PreferencesNotices
         {
             lock (_lock)
             {
-                if (!_reported.Add(problem.Kind)) return;
+                var skip = problem.Kind == PreferencesProblemKind.SaveFailed
+                    ? _showing || _pending.Count > 0
+                    : !_reported.Add(problem.Kind);
+                if (skip) return;
                 _pending.Enqueue(problem);
             }
             Dispatcher.UIThread.Post(() => _ = ShowPendingAsync());
-        };
-        userPrefs.PreferencesSaved += (_, _) =>
-        {
-            lock (_lock) _reported.Clear();
         };
     }
 
@@ -46,14 +49,29 @@ internal sealed class PreferencesNotices
     internal void ShowWith(Func<string, string, Task> show)
     {
         _show = show;
-        _ = ShowPendingAsync();
+        _ = ShowStartupNoticesAsync();
+    }
+
+    private async Task ShowStartupNoticesAsync()
+    {
+        try
+        {
+            await ShowPendingAsync();
+        }
+        finally
+        {
+            _startupNoticesClosed.TrySetResult();
+        }
     }
 
     private async Task ShowPendingAsync()
     {
-        if (_show is null || _showing) return;
+        lock (_lock)
+        {
+            if (_show is null || _showing) return;
+            _showing = true;
+        }
 
-        _showing = true;
         try
         {
             while (true)
@@ -70,7 +88,7 @@ internal sealed class PreferencesNotices
         }
         finally
         {
-            _showing = false;
+            lock (_lock) _showing = false;
         }
     }
 

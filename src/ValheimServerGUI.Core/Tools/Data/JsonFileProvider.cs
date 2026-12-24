@@ -13,7 +13,7 @@ namespace ValheimServerGUI.Tools.Data
         private readonly object FileLock = new();
 
         // Another program (antivirus, backup, sync) can hold the file for a moment.
-        private const int MaxReadAttempts = 5;
+        private const int MaxReadAttempts = 20;
         private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(50);
 
         protected readonly ILogger Logger;

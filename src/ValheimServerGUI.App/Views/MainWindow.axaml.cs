@@ -219,6 +219,9 @@ public partial class MainWindow : Window
     private async Task CheckServerExePathAsync()
     {
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime) return;
+
+        // Settings that could not be loaded explain a missing path, so that notice comes first, not underneath.
+        await App.Instance.StartupNoticesClosed;
         if (ViewModel?.GetMissingServerExeError() is not { } error) return;
 
         var body = string.Format(Strings.Prompt_ServerExeNotFound_Message, error);

@@ -665,5 +665,85 @@ namespace ValheimServerGUI.Core.Tests.Game
 
             Assert.DoesNotContain("-resetmodifiers", _processProvider.LastProcess!.StartInfo.Arguments);
         }
+
+
+        [Fact]
+        public void FailedLaunch_Throws_AndCanBeRetried()
+        {
+            _processProvider.StartError = new InvalidOperationException("Permission denied");
+            Assert.Throws<InvalidOperationException>(() => _server.Start(Options()));
+            Assert.Equal(ServerStatus.Stopped, _server.Status);
+            Assert.True(_server.CanStart);
+
+            _processProvider.StartError = null;
+            _server.Start(Options());
+
+            Assert.Equal(ServerStatus.Starting, _server.Status);
+        }
+
+        [Fact]
+        public void ProcessThatExitsDuringLaunch_EndsStopped()
+        {
+            _processProvider.ExitDuringStart = true;
+
+            _server.Start(Options());
+
+            Assert.Equal(ServerStatus.Stopped, _server.Status);
+            Assert.True(_server.CanStart);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void StopOrDisposeDuringRestart_CancelsTheRelaunch(bool alreadyExited)
+        {
+            _server.Start(Options());
+            FeedLog("Game server connected");
+            var original = _processProvider.LastProcess;
+            _server.Restart();
+            Assert.True(_server.IsRestartPending);
+
+            if (alreadyExited) _processProvider.SimulateExit();
+            _server.Dispose();
+            if (!alreadyExited) _processProvider.SimulateExit();
+
+            Assert.False(_server.IsRestartPending);
+            Thread.Sleep(1000); // twice the relaunch delay: long enough for a relaunch that was not cancelled
+            Assert.Equal(ServerStatus.Stopped, _server.Status);
+            Assert.Same(original, _processProvider.LastProcess);
+        }
+
+        // Expected text follows the rules both platforms split a command line by: \" is a literal quote, and a run of
+        // backslashes counts double only when it ends at a quote.
+        [Theory]
+        [InlineData("Bob's 5\" server", "\"Bob's 5\\\" server\"")]
+        [InlineData("ends with \\", "\"ends with \\\\\"")]
+        [InlineData("slash quote \\\"", "\"slash quote \\\\\\\"\"")]
+        [InlineData("C:\\plain path", "\"C:\\plain path\"")]
+        public void NameAndPassword_AreEscapedForTheCommandLine_AndNeverLogged(string value, string quoted)
+        {
+            _server.Start(Options(o => { o.Name = value; o.Password = value; }));
+
+            var args = _processProvider.LastProcess!.StartInfo.Arguments;
+            Assert.Contains($"-name {quoted} -port", args);
+            Assert.Contains($"-password {quoted}", args);
+            var logged = Assert.Single(_appLogger.Messages, m => m.Contains("Server run command"));
+            var afterPassword = logged[logged.IndexOf("-password", StringComparison.Ordinal)..];
+            Assert.Contains("*****", afterPassword);
+            var word = System.Text.RegularExpressions.Regex.Match(value, "[A-Za-z]{3,}").Value;
+            Assert.DoesNotContain(word, afterPassword);
+        }
+
+        [Fact]
+        public void SessionState_IsKeptOnTheServer()
+        {
+            _server.Start(Options());
+            FeedLog("Game server connected");
+            FeedLog("World saved ( 12.5ms )");
+            Assert.Equal(12.5m, Assert.Single(_server.RecentWorldSaves).DurationMs);
+
+            _processProvider.SimulateExit();
+            Assert.Null(_server.InviteCode);
+        }
     }
 }

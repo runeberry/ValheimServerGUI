@@ -41,8 +41,22 @@ namespace ValheimServerGUI.Game
         /// <summary>When the server last reached <see cref="ServerStatus.Running"/> (null until then / once Stopped).</summary>
         public DateTimeOffset? StartedAt { get; private set; }
 
+        /// <summary>The crossplay invite code of the current session (null until the server announces one / once Stopped).</summary>
+        public string? InviteCode { get; private set; }
+
+        /// <summary>This server's latest completed world saves, oldest first (at most <see cref="MaxRecentWorldSaves"/>).</summary>
+        public IReadOnlyList<WorldSaveRecord> RecentWorldSaves { get; private set; } = Array.Empty<WorldSaveRecord>();
+        private const int MaxRecentWorldSaves = 10;
+
+        // Start, Stop, Restart and the delayed relaunch of a restart run on different threads. Without one lock, a stop
+        // landing during the relaunch would find nothing to stop and leave the relaunched server running unattended.
+        private readonly object LifecycleLock = new();
         private string? ProcessKey;
         private bool IsRestarting;
+        private bool IsDisposed;
+
+        /// <summary>True from <see cref="Restart"/> until the server relaunches; <see cref="Stop"/> cancels the relaunch.</summary>
+        public bool IsRestartPending => IsRestarting;
 
         public event EventHandler<ServerStatus>? StatusChanged;
         public event EventHandler<decimal>? WorldSaved;
@@ -103,7 +117,11 @@ namespace ValheimServerGUI.Game
             Parser = new ServerLogParser(playerDataRepository, appLogger);
             Parser.ServerConnected += OnServerConnected;
             Parser.WorldSaved += OnWorldSaved;
-            Parser.InviteCodeReady += (_, code) => InviteCodeReady?.Invoke(this, code);
+            Parser.InviteCodeReady += (_, code) =>
+            {
+                InviteCode = code;
+                InviteCodeReady?.Invoke(this, code);
+            };
 
             InitializeStatusBasedActions();
         }
@@ -121,17 +139,20 @@ namespace ValheimServerGUI.Game
                     {
                         await Task.Delay(500);
 
-                        if (!IsRestarting) return;
+                        lock (LifecycleLock)
+                        {
+                            if (!IsRestarting) return;
 
-                        IsRestarting = false;
-                        try
-                        {
-                            // A restart is still "during play": adopt list changes made since the last write.
-                            StartCore(Options, adoptExternalChanges: true);
-                        }
-                        catch (Exception ex)
-                        {
-                            ApplicationLogger.Error(ex, "Failed to restart server: {message}", ex.Message);
+                            IsRestarting = false;
+                            try
+                            {
+                                // A restart is still "during play": adopt list changes made since the last write.
+                                StartCore(Options, adoptExternalChanges: true);
+                            }
+                            catch (Exception ex)
+                            {
+                                ApplicationLogger.Error(ex, "Failed to restart server: {message}", ex.Message);
+                            }
                         }
                     });
                 }
@@ -153,11 +174,14 @@ namespace ValheimServerGUI.Game
         /// <summary>
         /// Starts the Valheim server as a background process with the provided options.
         /// </summary>
-        public void Start(IValheimServerOptions options) => StartCore(options, adoptExternalChanges: false);
+        public void Start(IValheimServerOptions options)
+        {
+            lock (LifecycleLock) StartCore(options, adoptExternalChanges: false);
+        }
 
         private void StartCore(IValheimServerOptions options, bool adoptExternalChanges)
         {
-            if (!CanStart) return;
+            if (IsDisposed || !CanStart) return;
 
             ApplicationLogger.Information("Starting server: {name}", options.Name);
 
@@ -178,8 +202,8 @@ namespace ValheimServerGUI.Game
             SyncAccessLists(options, adoptExternalChanges);
             RefreshPlayerNamesFromWorldSave(options);
 
-            ProcessKey = Guid.NewGuid().ToString();
-            var process = ProcessProvider.AddBackgroundProcess(ProcessKey, exePath, processArgs);
+            var processKey = Guid.NewGuid().ToString();
+            var process = ProcessProvider.AddBackgroundProcess(processKey, exePath, processArgs);
 
             // Layering: inherited environment, then the profile's variables (replacing inherited ones of the same
             // name), then what the launch itself requires. Validation rejects profile variables that the last
@@ -216,6 +240,7 @@ namespace ValheimServerGUI.Game
             {
                 bepInExLog?.Complete();
                 ProcessKey = null;
+                InviteCode = null;
                 Status = ServerStatus.Stopped;
             };
 
@@ -227,28 +252,49 @@ namespace ValheimServerGUI.Game
                 ServerLogger.LogReceived += options.LogMessageHandler;
             }
 
-            ProcessProvider.StartIO(process);
-            bepInExLog?.Start(TimeSpan.FromMilliseconds(500));
-
+            // Everything the exit handler resets is set before the launch: a process that ends at once can raise Exited
+            // before StartIO returns, and its Stopped must not be overwritten here.
             Options = options;
             IsRestarting = false;
+            InviteCode = null;
+            ProcessKey = processKey;
             Status = ServerStatus.Starting;
+
+            try
+            {
+                ProcessProvider.StartIO(process);
+            }
+            catch
+            {
+                // Nothing is running, so no exit will ever reset these; left set, they would block every later start.
+                ProcessKey = null;
+                Status = ServerStatus.Stopped;
+                throw;
+            }
+
+            bepInExLog?.Start(TimeSpan.FromMilliseconds(500));
         }
 
         /// <summary>
         /// Gracefully stops the Valheim server process. The server stays <see cref="ServerStatus.Stopping"/> until the
         /// process exits, however long its shutdown takes (it saves the world first); it is never force-killed.
+        /// During a restart, this cancels the relaunch: the server stays stopped once it has shut down.
         /// </summary>
         public void Stop()
         {
-            if (!CanStop) return;
+            lock (LifecycleLock)
+            {
+                if (IsRestarting)
+                {
+                    IsRestarting = false;
+                    ApplicationLogger.Information("Restart cancelled; server will stay stopped: {name}", Options.Name);
+                }
 
-            ApplicationLogger.Information("Stopping server: {name}", Options.Name);
+                if (!CanStop) return;
 
-            ProcessProvider.SafelyKillProcess(ProcessKey!);
-
-            IsRestarting = false;
-            Status = ServerStatus.Stopping;
+                ApplicationLogger.Information("Stopping server: {name}", Options.Name);
+                BeginStopping();
+            }
         }
 
         /// <summary>
@@ -257,15 +303,24 @@ namespace ValheimServerGUI.Game
         /// </summary>
         public void Restart(IValheimServerOptions? options = null)
         {
-            if (!CanRestart) return;
+            lock (LifecycleLock)
+            {
+                if (IsDisposed || !CanRestart) return;
 
-            ApplicationLogger.Information("Restarting server: {name}", Options.Name);
+                ApplicationLogger.Information("Restarting server: {name}", Options.Name);
 
-            ProcessProvider.SafelyKillProcess(ProcessKey!);
+                Options = options ?? Options;
+                IsRestarting = true;
+                BeginStopping();
+            }
+        }
 
-            Options = options ?? Options;
-            IsRestarting = true;
+        private void BeginStopping()
+        {
+            // Stopping is set before the request is sent, so it can never overwrite the Stopped of a quick exit.
+            var processKey = ProcessKey!;
             Status = ServerStatus.Stopping;
+            ProcessProvider.SafelyKillProcess(processKey);
         }
 
         public bool IsAnyStatus(params ServerStatus[] statuses)
@@ -291,6 +346,7 @@ namespace ValheimServerGUI.Game
         {
             // The completion line is logged after the save is committed, so the new history is on disk.
             RefreshPlayerNamesFromWorldSave(Options);
+            RecentWorldSaves = RecentWorldSaves.Append(new WorldSaveRecord(DateTime.Now, timeMs)).TakeLast(MaxRecentWorldSaves).ToArray();
             WorldSaved?.Invoke(this, timeMs);
         }
 
@@ -317,7 +373,11 @@ namespace ValheimServerGUI.Game
 
         public void Dispose()
         {
-            Stop();
+            lock (LifecycleLock)
+            {
+                Stop();
+                IsDisposed = true;
+            }
 
             GC.SuppressFinalize(this);
         }
@@ -460,11 +520,11 @@ namespace ValheimServerGUI.Game
         {
             var saveDataFolder = options.GetValidatedSaveDataFolder().FullName;
             var publicFlag = options.Public ? 1 : 0;
-            var processArgs = @$"-nographics -batchmode -name ""{options.Name}"" -port {options.Port} -world ""{options.WorldName}"" -public {publicFlag} -savedir ""{saveDataFolder}"" -saveinterval {options.SaveInterval} -backups {options.Backups} -backupshort {options.BackupShort} -backuplong {options.BackupLong}";
+            var processArgs = @$"-nographics -batchmode -name {Quote(options.Name)} -port {options.Port} -world {Quote(options.WorldName)} -public {publicFlag} -savedir {Quote(saveDataFolder)} -saveinterval {options.SaveInterval} -backups {options.Backups} -backupshort {options.BackupShort} -backuplong {options.BackupLong}";
 
             if (!string.IsNullOrWhiteSpace(options.Password))
             {
-                processArgs += @$" -password ""{options.Password}""";
+                processArgs += $" -password {Quote(options.Password)}";
             }
 
             if (options.Crossplay)
@@ -500,7 +560,7 @@ namespace ValheimServerGUI.Game
             {
                 foreach (var key in WorldGenSettings.KeysVsgDoesNotOwn(storedWorldKeys))
                 {
-                    processArgs += @$" -setkey ""{key}""";
+                    processArgs += $" -setkey {Quote(key)}";
                 }
             }
 
@@ -512,14 +572,27 @@ namespace ValheimServerGUI.Game
             return processArgs;
         }
 
+        // Quotes one argument the way both platforms split a command line back into arguments: a quote is escaped with a
+        // backslash, and backslashes are doubled only where they run up against a quote (including the closing one).
+        private static string Quote(string? value)
+        {
+            var escaped = Regex.Replace(value ?? string.Empty, @"(\\*)""", @"$1$1\""");
+            escaped = Regex.Replace(escaped, @"(\\+)\z", "$1$1");
+            return $"\"{escaped}\"";
+        }
+
         private static string CleanArgsForLogging(string processArgs)
         {
-            // Don't print server password to logs
-            processArgs = Regex.Replace(processArgs, @"-password ""(.*?)""", @"-password ""*****""");
+            // Don't print server password to logs. A backslash escapes the character after it, so an escaped quote
+            // inside the password does not end the match.
+            processArgs = Regex.Replace(processArgs, @"-password ""(?:\\.|[^""\\])*""", @"-password ""*****""");
 
             return processArgs;
         }
 
         #endregion
     }
+
+    /// <summary>One completed world save: when it finished (local time) and how long it took.</summary>
+    public sealed record WorldSaveRecord(DateTime CompletedAt, decimal DurationMs);
 }

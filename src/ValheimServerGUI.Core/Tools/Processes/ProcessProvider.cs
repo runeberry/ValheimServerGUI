@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Linq;
 using Serilog;
 
 namespace ValheimServerGUI.Tools.Processes
@@ -61,7 +62,17 @@ namespace ValheimServerGUI.Tools.Processes
 
         public void StartIO(Process process)
         {
-            process.Start();
+            try
+            {
+                process.Start();
+            }
+            catch
+            {
+                // A process that never started never raises Exited, which is what normally removes it.
+                foreach (var (key, _) in Processes.Where(p => ReferenceEquals(p.Value, process))) Processes.TryRemove(key, out _);
+                throw;
+            }
+
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
         }
@@ -96,7 +107,6 @@ namespace ValheimServerGUI.Tools.Processes
             }
             catch (Exception e)
             {
-                Processes.TryRemove($"stop-{processId}", out _);
                 Logger.Error(e, "Could not send a stop request to server process {processId}: {command} {arguments} could not be started",
                     processId, command, arguments);
             }

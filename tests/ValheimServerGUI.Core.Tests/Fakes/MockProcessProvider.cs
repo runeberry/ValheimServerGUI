@@ -22,6 +22,12 @@ namespace ValheimServerGUI.Core.Tests.Fakes
         /// <summary>The most recently added (launched) process, for inspecting its StartInfo.Arguments.</summary>
         public Process? LastProcess { get; private set; }
 
+        /// <summary>When set, launching fails with it (e.g. the file is not executable).</summary>
+        public System.Exception? StartError { get; set; }
+
+        /// <summary>When true, the process has already exited by the time the launch returns.</summary>
+        public bool ExitDuringStart { get; set; }
+
         public void AddProcess(string key, Process process)
         {
             Processes[key] = process;
@@ -32,7 +38,9 @@ namespace ValheimServerGUI.Core.Tests.Fakes
 
         public void StartIO(Process process)
         {
-            // no-op: never actually launch anything in tests
+            // Never actually launches anything in tests.
+            if (StartError is not null) throw StartError;
+            if (ExitDuringStart) SimulateExit();
         }
 
         public void SafelyKillProcess(string key)

@@ -140,8 +140,9 @@ public sealed class ServerManager : IServerManager
             };
 
             server.StatusChanged += handler;
-            if (server.Status == ServerStatus.Stopped) stopped.Set(); // already Stopped, or became so before we subscribed
-            server.Stop(); // no-op if not running
+            // Stop comes first: it also cancels a pending relaunch, so a server that reads Stopped afterwards stays so.
+            server.Stop();
+            if (server.Status == ServerStatus.Stopped) stopped.Set();
 
             pending.Add((profile, server, stopped, handler));
         }

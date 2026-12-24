@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using ValheimServerGUI.Tools;
+using Xunit;
 
 namespace ValheimServerGUI.Core.Tests.Fakes
 {
@@ -20,5 +23,10 @@ namespace ValheimServerGUI.Core.Tests.Fakes
             Confirmations.Add((message, title));
             return _answer;
         }
+
+        public List<(ProgressMessages Messages, Exception? Error)> Operations { get; } = new();
+
+        public void RunWithProgress(Func<Task> operation, ProgressMessages messages)
+            => Operations.Add((messages, Record.Exception(() => operation().GetAwaiter().GetResult())));
     }
 }

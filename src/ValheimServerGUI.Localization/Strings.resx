@@ -63,7 +63,7 @@
     <value>New _Window</value>
   </data>
   <data name="MainWindow_Menu_NewProfile" xml:space="preserve">
-    <value>New _Profile</value>
+    <value>_New Profile</value>
   </data>
   <data name="MainWindow_Menu_SaveProfile" xml:space="preserve">
     <value>_Save Profile</value>
@@ -503,6 +503,49 @@ TIP: You can also connect to "localhost", which is a little easier than typing "
   </data>
   <data name="Prompt_Warning_Title" xml:space="preserve">
     <value>Warning</value>
+  </data>
+  <data name="Prompt_OpenSaveFolder_Title" xml:space="preserve">
+    <value>Unable to Open Folder</value>
+  </data>
+  <data name="Prompt_PreferencesDamaged_Title" xml:space="preserve">
+    <value>Settings Were Reset</value>
+  </data>
+  <data name="Prompt_PreferencesDamaged_Message" xml:space="preserve">
+    <value>Your settings file was damaged and could not be loaded, so ValheimServerGUI has started with default settings. Your world saves are not affected.
+
+The damaged file was kept here, in case your profiles can be recovered from it:
+{0}</value>
+  </data>
+  <data name="Prompt_PreferencesUnreadable_Title" xml:space="preserve">
+    <value>Settings Could Not Be Read</value>
+  </data>
+  <data name="Prompt_PreferencesUnreadable_Message" xml:space="preserve">
+    <value>ValheimServerGUI could not open your settings file, so your profiles are not shown. To protect them, nothing you change will be saved until the file can be read again.
+
+Close ValheimServerGUI, make sure this file can be opened, then start it again:
+{0}
+
+{1}</value>
+  </data>
+  <data name="Prompt_PreferencesSaveFailed_Title" xml:space="preserve">
+    <value>Settings Not Saved</value>
+  </data>
+  <data name="Prompt_PreferencesSaveFailed_Message" xml:space="preserve">
+    <value>ValheimServerGUI could not save your settings to this file:
+{0}
+
+{1}</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Title" xml:space="preserve">
+    <value>Save Folder Already in Use</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Start" xml:space="preserve">
+    <value>Start Anyway</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Message" xml:space="preserve">
+    <value>'{0}' is running from the same save folder with different player roles. Valheim keeps only one set of player lists per save folder, so starting this server will replace the lists that '{0}' is using. Players banned there may be able to join.
+
+To keep their player lists separate, give each profile its own save folder under Set Directories.</value>
   </data>
   <data name="Prompt_ErrorStartingServer_Title" xml:space="preserve">
     <value>Error starting server</value>
@@ -1059,7 +1102,7 @@ Of course, we will never share this information with any third parties. (I don't
     <value>Submit</value>
   </data>
   <data name="BugReport_Submitting" xml:space="preserve">
-    <value>Submitting bug report...</value>
+    <value>Submitting bug report…</value>
   </data>
   <data name="BugReport_Submitted" xml:space="preserve">
     <value>Bug report submitted. Thank you!</value>
@@ -1126,7 +1169,9 @@ Contact Runeberry Software for further support.</value>
   </data>
   <!-- Async operation dialog -->
   <data name="AsyncOperation_Failure" xml:space="preserve">
-    <value>{0}: {1}</value>
+    <value>{0}
+
+{1}</value>
   </data>
   <!-- Startup -->
   <data name="Startup_Starting" xml:space="preserve">
@@ -1376,8 +1421,21 @@ See application logs for more details.</value>
     <value>Unknown error</value>
   </data>
   <!-- Crash report -->
+  <data name="CrashReport_Title" xml:space="preserve">
+    <value>Unexpected Error</value>
+  </data>
+  <data name="CrashReport_Submitting" xml:space="preserve">
+    <value>Sending crash report…</value>
+  </data>
+  <data name="CrashReport_Submitted" xml:space="preserve">
+    <value>Crash report received. Thank you!</value>
+  </data>
+  <data name="CrashReport_Failed" xml:space="preserve">
+    <value>Failed to send crash report.
+Contact Runeberry Software for further support.</value>
+  </data>
   <data name="CrashReport_Prompt" xml:space="preserve">
-    <value>A fatal error has occured: {0}
+    <value>A fatal error has occurred: {0}
 
 Would you like to send an automated crash report to the developer?</value>
   </data>

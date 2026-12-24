@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,12 +18,10 @@ public partial class ServerDetailsViewModel : ViewModelBase
     private ValheimServer? _server;
     private readonly IIpAddressProvider _ip;
     private readonly Func<int> _portProvider;
-    private readonly Queue<decimal> _worldSaveTimes = new();
     private readonly DispatcherTimer _uptimeTimer;
 
     private string? _rawExternalIp;
     private string? _rawInternalIp;
-    private DateTimeOffset? _startedAt;
     private bool _isActive;
 
     public ServerDetailsViewModel(IIpAddressProvider ip, Func<int> portProvider)
@@ -47,9 +44,8 @@ public partial class ServerDetailsViewModel : ViewModelBase
 
     /// <summary>
     /// Re-targets the tab onto <paramref name="next"/> (profile switch): unsubscribes the previous server's
-    /// events, subscribes the new one, and reseeds the derived readouts (invite code, world-save history,
-    /// uptime — seeded from the server's own <see cref="ValheimServer.StartedAt"/> so an already-running
-    /// server reports its true uptime). The timer and <c>_isActive</c> survive the re-target.
+    /// events, subscribes the new one, and refreshes the readouts. Those all derive from state the server itself keeps
+    /// (invite code, recent saves, start time), so they are right however long it has been running. The timer and <c>_isActive</c> survive the re-target.
     /// </summary>
     public void SetServer(ValheimServer next)
     {
@@ -68,12 +64,8 @@ public partial class ServerDetailsViewModel : ViewModelBase
         _server.WorldSaved += OnWorldSaved;
         _server.InviteCodeReady += OnInviteCodeReady;
 
-        // Reset the per-server derived state and reseed from the new server.
-        _worldSaveTimes.Clear();
-        LastWorldSave = Strings.Common_NotAvailable;
-        AverageWorldSave = Strings.Common_NotAvailable;
-        SetInviteCode(null); // the invite code only arrives via an event; a re-target has missed it
-        _startedAt = _server.StartedAt;
+        RefreshWorldSaves();
+        RefreshInviteCode();
         RefreshUptime();
     }
 
@@ -111,9 +103,7 @@ public partial class ServerDetailsViewModel : ViewModelBase
 
     private void RefreshUptime()
     {
-        if (_server is null || _server.Status != ServerStatus.Running || _startedAt is null) return;
-
-        var elapsed = DateTimeOffset.Now - _startedAt.Value;
+        var elapsed = _server?.StartedAt is { } startedAt ? DateTimeOffset.Now - startedAt : TimeSpan.Zero;
         var text = elapsed.ToServerElapsedFormat();
         if (elapsed.Days == 1) text = string.Format(Strings.ServerDetails_Uptime_OneDay, text);
         else if (elapsed.Days > 1) text = string.Format(Strings.ServerDetails_Uptime_Days, elapsed.Days, text);
@@ -136,33 +126,27 @@ public partial class ServerDetailsViewModel : ViewModelBase
 
     private void OnStatusChanged(object? sender, ServerStatus status) => RunOnUi(() =>
     {
-        if (status == ServerStatus.Running)
-        {
-            _startedAt = _server?.StartedAt ?? DateTimeOffset.Now;
-            RefreshUptime();
-        }
-        else
-        {
-            _startedAt = null;
-            Uptime = "00:00:00";
-        }
-
-        if (status == ServerStatus.Stopped)
-            SetInviteCode(null);
-        else if (status == ServerStatus.Starting)
-            SetInviteCode(Strings.Common_Loading, copyable: false);
+        RefreshUptime();
+        RefreshInviteCode();
     });
 
-    private void OnWorldSaved(object? sender, decimal durationMs) => RunOnUi(() =>
+    private void OnWorldSaved(object? sender, decimal durationMs) => RunOnUi(RefreshWorldSaves);
+
+    private void RefreshWorldSaves()
     {
-        LastWorldSave = string.Format(Strings.ServerDetails_LastWorldSave_Value, DateTime.Now, durationMs);
+        var saves = _server?.RecentWorldSaves ?? Array.Empty<WorldSaveRecord>();
+        if (saves.Count == 0)
+        {
+            LastWorldSave = Strings.Common_NotAvailable;
+            AverageWorldSave = Strings.Common_NotAvailable;
+            return;
+        }
 
-        if (_worldSaveTimes.Count >= 10) _worldSaveTimes.Dequeue();
-        _worldSaveTimes.Enqueue(durationMs);
-        AverageWorldSave = string.Format(Strings.ServerDetails_AvgWorldSave_Value, _worldSaveTimes.Average());
-    });
+        LastWorldSave = string.Format(Strings.ServerDetails_LastWorldSave_Value, saves[^1].CompletedAt, saves[^1].DurationMs);
+        AverageWorldSave = string.Format(Strings.ServerDetails_AvgWorldSave_Value, saves.Average(s => s.DurationMs));
+    }
 
-    private void OnInviteCodeReady(object? sender, string code) => RunOnUi(() => SetInviteCode(code));
+    private void OnInviteCodeReady(object? sender, string code) => RunOnUi(RefreshInviteCode);
 
     private void OnExternalIpChanged(object? sender, string? ip) => RunOnUi(() =>
     {
@@ -176,17 +160,14 @@ public partial class ServerDetailsViewModel : ViewModelBase
         InternalIp = FormatIp(ip);
     });
 
-    private void SetInviteCode(string? code, bool copyable = true)
+    // Only a crossplay server gets an invite code, some time after it starts.
+    private void RefreshInviteCode()
     {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            InviteCode = Strings.Common_NotAvailable;
-            InviteCodeCopyable = false;
-            return;
-        }
+        var code = _server?.InviteCode;
+        var isExpected = _server is { Status: ServerStatus.Starting or ServerStatus.Running, Options.Crossplay: true };
 
-        InviteCode = code;
-        InviteCodeCopyable = copyable;
+        InviteCode = code ?? (isExpected ? Strings.Common_Loading : Strings.Common_NotAvailable);
+        InviteCodeCopyable = code is not null;
     }
 
     protected override void DisposeCore()

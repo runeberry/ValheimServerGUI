@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -8,6 +9,7 @@ using ValheimServerGUI.App.Tests.Fakes;
 using ValheimServerGUI.App.ViewModels;
 using ValheimServerGUI.App.Views.Dialogs;
 using ValheimServerGUI.Game;
+using ValheimServerGUI.Localization;
 using ValheimServerGUI.Tools;
 using ValheimServerGUI.Tools.Logging;
 using Xunit;
@@ -194,7 +196,9 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
         var profile = new ServerPreferences { ProfileName = "A" };
         profile.PlayerRoles["Steam:600"] = new PlayerRoleEntry(PlayerRole.Permitted, "Steam");
         serverPrefs.SavePreferences(profile);
-        RunToRunning(mgr.GetOrCreate("A"), Options());
+        var options = Options();
+        options.RoleOverrides = new Dictionary<string, PlayerRoleEntry>(profile.PlayerRoles);
+        RunToRunning(mgr.GetOrCreate("A"), options);
         vm.LoadProfile(profile);
 
         SaveDefaults(("Steam:600", PlayerRole.Admin));
@@ -361,5 +365,70 @@ public sealed class MainWindowViewModelRetargetTests : IDisposable
 
         Assert.True(ok);
         Assert.False(prompted);
+    }
+
+    [Fact]
+    public async Task Saved_changes_do_not_prompt_but_later_ones_do()
+    {
+        var (vm, _, serverPrefs) = Build("A", "B");
+        vm.LoadProfile(serverPrefs.LoadPreferences("A")!);
+        var prompted = 0;
+        vm.UnsavedChangesPrompt = () => { prompted++; return Task.FromResult(UnsavedChangesChoice.Discard); };
+
+        vm.Form.Name = "edited";
+        serverPrefs.SavePreferences(vm.BuildPreferences()); // File > Save Profile
+        Assert.True(await vm.RequestSwitchProfileAsync("B"));
+        Assert.Equal(0, prompted);
+
+        vm.Form.Name = "edited again";
+        Assert.True(await vm.RequestSwitchProfileAsync("A"));
+        Assert.Equal(1, prompted);
+    }
+
+    [Fact]
+    public async Task Details_follow_the_server_across_profile_switches()
+    {
+        var (vm, mgr, _) = Build("A", "B");
+        vm.LoadProfile(new ServerPreferences { ProfileName = "A" });
+        var server = mgr.GetOrCreate("A");
+        var options = Options();
+        options.Crossplay = true;
+        RunToRunning(server, options);
+        Assert.Equal(Strings.Common_Loading, vm.Details.InviteCode);
+        server.Logger!.Information("Session \"Srv\" with join code 123456 and IP 1.2.3.4:2456 is active with 0 player(s)");
+        server.Logger!.Information("World saved ( 12.5ms )");
+        var lastSave = vm.Details.LastWorldSave;
+        await Task.Delay(1100, TestContext.Current.CancellationToken); // the uptime counts whole seconds
+        vm.Details.SetActive(true);
+        Assert.NotEqual("00:00:00", vm.Details.Uptime);
+
+        vm.LoadProfile(new ServerPreferences { ProfileName = "B" });
+        Assert.Equal("00:00:00", vm.Details.Uptime);
+        Assert.Equal(Strings.Common_NotAvailable, vm.Details.InviteCode);
+        Assert.Equal(Strings.Common_NotAvailable, vm.Details.LastWorldSave);
+
+        vm.LoadProfile(new ServerPreferences { ProfileName = "A" });
+        Assert.NotEqual("00:00:00", vm.Details.Uptime);
+        Assert.Equal("123456", vm.Details.InviteCode);
+        Assert.True(vm.Details.InviteCodeCopyable);
+        Assert.Equal(lastSave, vm.Details.LastWorldSave);
+        vm.Details.SetActive(false);
+    }
+
+    [Fact]
+    public void Stop_is_offered_during_a_restart_and_cancels_the_relaunch()
+    {
+        var (vm, mgr, _) = Build("A");
+        vm.LoadProfile(new ServerPreferences { ProfileName = "A" });
+        var server = mgr.GetOrCreate("A");
+        RunToRunning(server, Options());
+        Assert.True(vm.CanStop);
+
+        server.Restart();
+        Assert.True(vm.CanStop);
+        vm.StopCommand.Execute(null);
+
+        Assert.False(server.IsRestartPending);
+        Assert.False(vm.CanStop);
     }
 }

@@ -19,8 +19,21 @@ namespace ValheimServerGUI.Game
     /// </summary>
     public interface IPlayerListImportService
     {
-        /// <summary>True if the given list file has at least one content (non-comment) entry.</summary>
-        bool HasEntries(string saveDataFolder, PlayerAccessList list);
+        /// <summary>
+        /// True when VSG has written this folder's list files before. Until then the files hold only someone else's
+        /// setup, which can be adopted wholesale; afterwards their entries may be VSG's own, so only the changes since
+        /// that write (<see cref="Reconcile"/>) say anything new.
+        /// </summary>
+        bool HasBaseline(string saveDataFolder);
+
+        /// <summary>
+        /// True if the list file has an entry VSG did not write, or one it cannot resolve to a player. VSG's rewrite
+        /// clears its own entries, but keeps or backs up these.
+        /// </summary>
+        bool HasUnmanagedEntries(string saveDataFolder, PlayerAccessList list);
+
+        /// <summary>Records that VSG itself moved the list file away, so its missing entries are not later read as removals made by someone else.</summary>
+        void RecordListMovedAside(string saveDataFolder, PlayerAccessList list);
 
         /// <summary>Builds the wholesale file→roles import plan (see the type remarks). Never mutates state.</summary>
         ImportPlan BuildImport(
@@ -91,8 +104,23 @@ namespace ValheimServerGUI.Game
             (PlayerAccessList.Permitted, PlayerRole.Permitted),
         };
 
-        public bool HasEntries(string saveDataFolder, PlayerAccessList list)
-            => _accessLists.ReadEntries(saveDataFolder, list).Count > 0;
+        public bool HasBaseline(string saveDataFolder) => _baselines.Get(saveDataFolder) is not null;
+
+        public bool HasUnmanagedEntries(string saveDataFolder, PlayerAccessList list)
+        {
+            var written = Resolve(_baselines.Get(saveDataFolder)?.For(list) ?? Array.Empty<string>());
+            return _accessLists.ReadEntries(saveDataFolder, list).Any(entry =>
+                !PlayerListToken.TryResolve(entry, out var platform, out _, out var playerId)
+                || !written.ContainsKey($"{platform}:{playerId}"));
+        }
+
+        public void RecordListMovedAside(string saveDataFolder, PlayerAccessList list)
+        {
+            if (_baselines.Get(saveDataFolder) is not { } baseline) return;
+
+            var entries = baseline.Entries.Where(kvp => kvp.Key != list).ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+            _baselines.Save(saveDataFolder, new PlayerListBaseline(entries));
+        }
 
         public ImportPlan BuildImport(
             string saveDataFolder,

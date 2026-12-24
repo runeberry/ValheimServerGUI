@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ValheimServerGUI.Tools;
+using ValheimServerGUI.Tools.Logging;
 
 namespace ValheimServerGUI.App.ViewModels.Dialogs;
 
@@ -9,8 +10,13 @@ namespace ValheimServerGUI.App.ViewModels.Dialogs;
 public partial class BugReportViewModel : ObservableObject
 {
     private readonly IRuneberryApiClient _client;
+    private readonly IApplicationLogger _logger;
 
-    public BugReportViewModel(IRuneberryApiClient client) => _client = client;
+    public BugReportViewModel(IRuneberryApiClient client, IApplicationLogger logger)
+    {
+        _client = client;
+        _logger = logger;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
@@ -31,6 +37,7 @@ public partial class BugReportViewModel : ObservableObject
             ["Description"] = Description,
             ["ContactInfo"] = ContactInfo,
         };
+        report.Logs = _logger.GetReportLogs();
         return _client.SendCrashReportAsync(report);
     }
 }

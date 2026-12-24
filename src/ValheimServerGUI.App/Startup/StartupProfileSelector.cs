@@ -48,5 +48,5 @@ public static class StartupProfileSelector
     }
 
     private static ServerPreferences? FindByName(IReadOnlyList<ServerPreferences> profiles, string? name)
-        => string.IsNullOrWhiteSpace(name) ? null : profiles.FirstOrDefault(p => p.ProfileName == name);
+        => string.IsNullOrWhiteSpace(name) ? null : profiles.FirstOrDefault(p => string.Equals(p.ProfileName, name, System.StringComparison.OrdinalIgnoreCase));
 }

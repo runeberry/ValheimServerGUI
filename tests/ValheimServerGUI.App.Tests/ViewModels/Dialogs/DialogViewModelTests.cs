@@ -6,6 +6,7 @@ using ValheimServerGUI.App.Tests.Fakes;
 using ValheimServerGUI.App.ViewModels;
 using ValheimServerGUI.App.ViewModels.Dialogs;
 using ValheimServerGUI.Game;
+using ValheimServerGUI.Tools.Logging;
 using Xunit;
 using ValheimServerGUI.Localization;
 
@@ -448,7 +449,9 @@ public class DialogViewModelTests
     public async Task BugReport_submits_with_bugreport_source()
     {
         var client = new FakeRuneberryApiClient();
-        var vm = new BugReportViewModel(client) { Description = "It broke", ContactInfo = "me@example.com" };
+        var logger = Core.GetRequiredService<IApplicationLogger>();
+        logger.Information("The line that explains the bug");
+        var vm = new BugReportViewModel(client, logger) { Description = "It broke", ContactInfo = "me@example.com" };
         Assert.True(vm.CanSubmit);
 
         await vm.SubmitAsync();
@@ -457,11 +460,12 @@ public class DialogViewModelTests
         Assert.Equal("BugReport", report.Source);
         Assert.Equal("It broke", report.AdditionalInfo!["Description"]);
         Assert.Equal("me@example.com", report.AdditionalInfo!["ContactInfo"]);
+        Assert.Contains("The line that explains the bug", report.Logs![0]); // newest first, as the dialog promises
     }
 
     [Fact]
     public void BugReport_cannot_submit_when_empty()
-        => Assert.False(new BugReportViewModel(new FakeRuneberryApiClient()).CanSubmit);
+        => Assert.False(new BugReportViewModel(new FakeRuneberryApiClient(), Core.GetRequiredService<IApplicationLogger>()).CanSubmit);
 
     // ----- About -----
     [Fact]

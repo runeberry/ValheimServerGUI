@@ -78,7 +78,7 @@ internal sealed class ShellCoordinator
     public void OpenOrFocusProfile(string? profileName)
     {
         var existing = _windowManager.Windows
-            .FirstOrDefault(w => w.ViewModel?.CurrentProfile?.ProfileName == profileName);
+            .FirstOrDefault(w => string.Equals(w.ViewModel?.CurrentProfile?.ProfileName, profileName, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             existing.WindowState = WindowState.Normal;
@@ -115,7 +115,7 @@ internal sealed class ShellCoordinator
         var named = _startupArgs.ServerProfileName;
         if (!string.IsNullOrWhiteSpace(named))
         {
-            var match = profiles.FirstOrDefault(p => p.ProfileName == named);
+            var match = profiles.FirstOrDefault(p => string.Equals(p.ProfileName, named, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
                 return new StartupSelection(new[] { new StartupWindowPlan(match, match.AutoStart) }, CreateDefault: false);
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ValheimServerGUI.Game
 {
@@ -44,5 +45,12 @@ namespace ValheimServerGUI.Game
                     break;
             }
         }
+
+        /// <summary>Every (list, player key) entry the given roles produce; two servers with equal sets need the same files.</summary>
+        public static HashSet<(PlayerAccessList List, string PlayerKey)> EntriesFor(
+            IEnumerable<PlayerRoleAssignment> roles, bool usePermittedList)
+            => roles
+                .SelectMany(r => TargetLists(r.Role, usePermittedList).Select(list => (list, $"{r.Platform}:{r.PlayerId}")))
+                .ToHashSet();
     }
 }

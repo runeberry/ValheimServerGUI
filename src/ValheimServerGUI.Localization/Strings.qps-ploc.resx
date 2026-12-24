@@ -498,6 +498,36 @@
   <data name="Prompt_Warning_Title" xml:space="preserve">
     <value>⟦Prompt_Warning_Title⟧</value>
   </data>
+  <data name="Prompt_OpenSaveFolder_Title" xml:space="preserve">
+    <value>⟦Prompt_OpenSaveFolder_Title⟧</value>
+  </data>
+  <data name="Prompt_PreferencesDamaged_Title" xml:space="preserve">
+    <value>⟦Prompt_PreferencesDamaged_Title⟧</value>
+  </data>
+  <data name="Prompt_PreferencesDamaged_Message" xml:space="preserve">
+    <value>⟦Prompt_PreferencesDamaged_Message {0}⟧</value>
+  </data>
+  <data name="Prompt_PreferencesUnreadable_Title" xml:space="preserve">
+    <value>⟦Prompt_PreferencesUnreadable_Title⟧</value>
+  </data>
+  <data name="Prompt_PreferencesUnreadable_Message" xml:space="preserve">
+    <value>⟦Prompt_PreferencesUnreadable_Message {0} {1}⟧</value>
+  </data>
+  <data name="Prompt_PreferencesSaveFailed_Title" xml:space="preserve">
+    <value>⟦Prompt_PreferencesSaveFailed_Title⟧</value>
+  </data>
+  <data name="Prompt_PreferencesSaveFailed_Message" xml:space="preserve">
+    <value>⟦Prompt_PreferencesSaveFailed_Message {0} {1}⟧</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Title" xml:space="preserve">
+    <value>⟦Prompt_SharedSaveFolder_Title⟧</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Start" xml:space="preserve">
+    <value>⟦Prompt_SharedSaveFolder_Start⟧</value>
+  </data>
+  <data name="Prompt_SharedSaveFolder_Message" xml:space="preserve">
+    <value>⟦Prompt_SharedSaveFolder_Message {0}⟧</value>
+  </data>
   <data name="Prompt_ErrorStartingServer_Title" xml:space="preserve">
     <value>⟦Prompt_ErrorStartingServer_Title⟧</value>
   </data>
@@ -1323,6 +1353,18 @@
     <value>⟦Api_UnknownError⟧</value>
   </data>
   <!-- Crash report -->
+  <data name="CrashReport_Title" xml:space="preserve">
+    <value>⟦CrashReport_Title⟧</value>
+  </data>
+  <data name="CrashReport_Submitting" xml:space="preserve">
+    <value>⟦CrashReport_Submitting⟧</value>
+  </data>
+  <data name="CrashReport_Submitted" xml:space="preserve">
+    <value>⟦CrashReport_Submitted⟧</value>
+  </data>
+  <data name="CrashReport_Failed" xml:space="preserve">
+    <value>⟦CrashReport_Failed⟧</value>
+  </data>
   <data name="CrashReport_Prompt" xml:space="preserve">
     <value>⟦CrashReport_Prompt {0}⟧</value>
   </data>

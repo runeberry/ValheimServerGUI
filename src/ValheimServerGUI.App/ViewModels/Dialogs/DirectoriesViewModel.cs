@@ -64,7 +64,7 @@ public partial class DirectoriesViewModel : ModalEditViewModel
         Targets = new object[] { DirectoryTarget.AllProfiles, DropdownSeparator.Instance }.Concat(profiles).ToList();
 
         IgnoreForDirty(nameof(SelectedTarget), nameof(Placeholder), nameof(IsInputEnabled));
-        _selectedTarget = Targets.OfType<DirectoryTarget>().FirstOrDefault(t => t.ProfileName == profileName)
+        _selectedTarget = Targets.OfType<DirectoryTarget>().FirstOrDefault(t => string.Equals(t.ProfileName, profileName, System.StringComparison.OrdinalIgnoreCase))
             ?? DirectoryTarget.AllProfiles;
         LoadClean(() => ShowTarget(_selectedTarget));
     }

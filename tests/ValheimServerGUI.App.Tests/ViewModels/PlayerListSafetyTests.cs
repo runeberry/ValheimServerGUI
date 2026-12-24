@@ -5,12 +5,14 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Headless.XUnit;
 using Microsoft.Extensions.DependencyInjection;
 using ValheimServerGUI.App.Services;
 using ValheimServerGUI.App.Tests.Fakes;
 using ValheimServerGUI.App.ViewModels;
 using ValheimServerGUI.App.Views.Dialogs;
 using ValheimServerGUI.Game;
+using ValheimServerGUI.Localization;
 using ValheimServerGUI.Tools;
 using ValheimServerGUI.Tools.Logging;
 using Xunit;
@@ -460,5 +462,150 @@ public sealed class PlayerListSafetyTests : IDisposable
 
         Assert.Equal(PlayerRole.Admin, h.Vm.Form.GetOverride($"Steam:{SteamA}"));
         Assert.Contains(Unrecognized, Lines(Admin)); // import never writes
+    }
+
+
+    // ===== Files VSG wrote itself =====
+
+    private void Stop(Harness h)
+    {
+        h.Vm.StopCommand.Execute(null);
+        _processes.Last().SimulateExit();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ServerStatus.Stopped, h.Vm.ServerStatus);
+    }
+
+    [AvaloniaFact]
+    public async Task Turning_the_permitted_list_off_while_stopped_keeps_the_permitted_roles()
+    {
+        var profile = ProfileWith((SteamA, PlayerRole.Permitted), (SteamB, PlayerRole.Admin));
+        profile.UsePermittedList = true;
+        var h = Build(profile);
+        await StartRunningAsync(h);
+        Stop(h);
+
+        h.Vm.Form.UsePermittedList = false;
+        await StartAsync(h);
+
+        Assert.Equal(PlayerRole.Permitted, h.Vm.Form.GetOverride($"Steam:{SteamA}"));
+        Assert.Equal(PlayerRole.Admin, h.Vm.Form.GetOverride($"Steam:{SteamB}"));
+        Assert.Empty(EntryLines(ListPath(Permitted))); // and nobody is locked out
+    }
+
+    [AvaloniaFact]
+    public async Task Open_mode_moves_a_mixed_permitted_list_aside_and_keeps_the_roles()
+    {
+        var profile = ProfileWith((SteamA, PlayerRole.Permitted));
+        profile.UsePermittedList = true;
+        var h = Build(profile);
+        await StartRunningAsync(h);
+        Stop(h);
+        AppendDuringPlay(Permitted, Unrecognized); // VSG's rewrite would keep this line, so the list would still gate
+        var before = SnapshotEntries();
+
+        h.Vm.Form.UsePermittedList = false;
+        await StartAsync(h);
+
+        Assert.Equal(PlayerRole.Permitted, h.Vm.Form.GetOverride($"Steam:{SteamA}"));
+        Assert.Empty(EntryLines(ListPath(Permitted)));
+        AssertNoEntryLost(before);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PlayerRole.Banned, Banned)]
+    [InlineData(PlayerRole.Admin, Admin)]
+    public async Task Removing_the_last_role_while_stopped_is_not_undone(PlayerRole role, string file)
+    {
+        var h = Build(ProfileWith((SteamA, role)));
+        await StartRunningAsync(h);
+        Stop(h);
+
+        h.Vm.Form.SetRole(Steam(SteamA), PlayerRole.None);
+        _serverPrefs.SavePreferences(h.Vm.BuildPreferences());
+        h.Vm.LoadProfile(_serverPrefs.LoadPreferences("Safety")!); // as reopening the app does
+        await StartAsync(h);
+
+        Assert.Empty(h.Vm.Form.PlayerRoles);
+        Assert.False(ListContains(file, SteamA));
+    }
+
+    [AvaloniaFact]
+    public async Task In_game_ban_is_still_adopted_when_the_profile_has_no_roles()
+    {
+        var h = Build();
+        await StartRunningAsync(h);
+        AppendDuringPlay(Banned, SteamA);
+        Stop(h);
+
+        await StartAsync(h);
+
+        Assert.Equal(PlayerRole.Banned, h.Vm.Form.GetOverride($"Steam:{SteamA}"));
+    }
+
+    // ===== Servers sharing a save folder =====
+
+    private ServerPreferences LoadSecondProfile(Harness h, params (string id, PlayerRole role)[] overrides)
+    {
+        var other = ProfileWith(overrides);
+        other.ProfileName = "Other";
+        other.Name = "OtherServer";
+        other.Password = "hunter2";
+        other.WorldName = "Existingworld";
+        other.Port = FreeUdpPort();
+        other.ServerExePath = _serverPrefs.LoadPreferences("Safety")!.ServerExePath;
+        other.SaveDataFolderPath = _saveDir + Path.DirectorySeparatorChar; // same folder, spelled differently
+        _serverPrefs.SavePreferences(other);
+        h.Vm.LoadProfile(other);
+        return other;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Start_asks_before_replacing_the_lists_of_another_running_server(bool startAnyway)
+    {
+        var h = Build(ProfileWith((SteamA, PlayerRole.Banned)));
+        await StartRunningAsync(h);
+        LoadSecondProfile(h);
+        Assert.Empty(h.Vm.Form.PlayerRoles); // loading it does not copy the first server's roles
+        var prompts = new List<string>();
+        h.Vm.SharedSaveFolderPrompt = body => { prompts.Add(body); return Task.FromResult(startAnyway); };
+
+        await h.Vm.StartServerAsync(isManual: true);
+
+        Assert.Equal(string.Format(Strings.Prompt_SharedSaveFolder_Message, "Safety"), Assert.Single(prompts));
+        Assert.Equal(startAnyway ? ServerStatus.Starting : ServerStatus.Stopped, h.Vm.Server!.Status);
+        Assert.Equal(!startAnyway, ListContains(Banned, SteamA));
+    }
+
+    [AvaloniaFact]
+    public async Task Start_does_not_ask_when_the_other_server_has_the_same_roles()
+    {
+        var h = Build(ProfileWith((SteamA, PlayerRole.Banned)));
+        await StartRunningAsync(h);
+        LoadSecondProfile(h, (SteamA, PlayerRole.Banned));
+        h.Vm.SharedSaveFolderPrompt = _ => throw new InvalidOperationException("should not ask");
+
+        await StartAsync(h);
+
+        Assert.True(ListContains(Banned, SteamA));
+    }
+
+    [AvaloniaFact]
+    public async Task Saving_preferences_keeps_the_unsaved_roles_a_server_was_started_with()
+    {
+        var h = Build();
+        var prefs = _userPrefs.LoadPreferences();
+        prefs.SaveProfileOnStart = false;
+        _userPrefs.SavePreferences(prefs);
+        h.Vm.Form.SetRole(Steam(SteamA), PlayerRole.Banned);
+        await StartRunningAsync(h);
+        // The profile on disk has no such ban (the in-memory fake shares instances, so say so explicitly).
+        _serverPrefs.LoadPreferences("Safety")!.PlayerRoles.Clear();
+
+        SaveDefaults((SteamB, PlayerRole.Admin));
+
+        Assert.True(ListContains(Banned, SteamA));
+        Assert.True(ListContains(Admin, SteamB));
     }
 }

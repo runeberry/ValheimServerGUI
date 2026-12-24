@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ValheimServerGUI.Localization;
+using ValheimServerGUI.Tools;
 
 namespace ValheimServerGUI.App.ViewModels.Dialogs;
 
@@ -13,15 +14,15 @@ public partial class AsyncOperationViewModel : ObservableObject
 {
     public enum OpState { Running, Success, Failure }
 
-    private readonly string _successMessage;
-    private readonly string _failureMessage;
+    private readonly ProgressMessages _messages;
 
-    public AsyncOperationViewModel(string runningMessage, string successMessage, string failureMessage)
+    public AsyncOperationViewModel(ProgressMessages messages)
     {
-        _message = runningMessage;
-        _successMessage = successMessage;
-        _failureMessage = failureMessage;
+        _messages = messages;
+        _message = messages.Running;
     }
+
+    public string Title => _messages.Title;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRunning), nameof(IsDone))]
@@ -38,12 +39,12 @@ public partial class AsyncOperationViewModel : ObservableObject
         {
             await operation();
             State = OpState.Success;
-            Message = _successMessage;
+            Message = _messages.Success;
         }
         catch (Exception ex)
         {
             State = OpState.Failure;
-            Message = string.Format(Strings.AsyncOperation_Failure, _failureMessage, ex.Message);
+            Message = string.Format(Strings.AsyncOperation_Failure, _messages.Failure, ex.Message);
         }
     }
 }

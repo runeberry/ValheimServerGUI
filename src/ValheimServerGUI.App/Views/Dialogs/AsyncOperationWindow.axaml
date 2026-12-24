@@ -4,6 +4,7 @@
         xmlns:vm="using:ValheimServerGUI.App.ViewModels.Dialogs"
         x:Class="ValheimServerGUI.App.Views.Dialogs.AsyncOperationWindow"
         x:DataType="vm:AsyncOperationViewModel"
+        Title="{Binding Title}"
         SizeToContent="WidthAndHeight" MinWidth="340"
         WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
 

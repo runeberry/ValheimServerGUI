@@ -32,6 +32,8 @@ namespace ValheimServerGUI.Core.Tests.Tools
             Assert.Single(prompt.Confirmations);
             Assert.Single(runeberry.SentReports);
             Assert.Equal("CrashReport", runeberry.SentReports[0].Source);
+            Assert.Equal("Test Context", runeberry.SentReports[0].AdditionalInfo!["Context"]);
+            Assert.Null(Assert.Single(prompt.Operations).Error); // the user sees it being sent, and how it went
             Assert.True(handled);
         }
 

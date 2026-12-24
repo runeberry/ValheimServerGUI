@@ -474,4 +474,21 @@ public class PlayersViewModelTests
 
     private static PlayerRowViewModel RowFor(PlayersViewModel vm, string key)
         => vm.Players.First(r => r.Key == key);
+
+
+    [AvaloniaFact]
+    public void Another_players_update_keeps_the_selection()
+    {
+        var repo = new FakePlayerDataRepository();
+        repo.Upsert(new PlayerInfo { Platform = "Steam", PlayerId = "1", PlayerName = "A" });
+        var vm = new PlayersViewModel(repo, new ServerFormViewModel(), new FakeUserPreferencesProvider());
+        var selected = vm.Players[0];
+        vm.SelectedPlayer = selected;
+
+        repo.Upsert(new PlayerInfo { Platform = "Steam", PlayerId = "2", PlayerName = "B" });
+
+        Assert.Equal(2, vm.Players.Count);
+        Assert.Same(selected, vm.Players[0]);
+        Assert.Same(selected, vm.SelectedPlayer);
+    }
 }

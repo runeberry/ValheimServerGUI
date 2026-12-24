@@ -9,8 +9,12 @@ namespace ValheimServerGUI.App.Tests.Fakes
         private readonly Dictionary<string, PlayerListBaseline> _baselines = new();
 
         public PlayerListBaseline? Get(string saveDataFolder)
-            => _baselines.TryGetValue(saveDataFolder, out var baseline) ? baseline : null;
+            => _baselines.TryGetValue(Key(saveDataFolder), out var baseline) ? baseline : null;
 
-        public void Save(string saveDataFolder, PlayerListBaseline baseline) => _baselines[saveDataFolder] = baseline;
+        public void Save(string saveDataFolder, PlayerListBaseline baseline) => _baselines[Key(saveDataFolder)] = baseline;
+
+        // One record per folder however its path is spelled, like the real store.
+        private static string Key(string folder)
+            => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder));
     }
 }

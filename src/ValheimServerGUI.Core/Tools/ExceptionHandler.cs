@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using ValheimServerGUI.Localization;
 using ValheimServerGUI.Tools.Logging;
@@ -62,10 +61,12 @@ namespace ValheimServerGUI.Tools
 
             var userMessage = string.Format(Strings.CrashReport_Prompt, e.Message);
 
-            if (UserPrompt.Confirm(userMessage, contextMessage))
+            if (UserPrompt.Confirm(userMessage, Strings.CrashReport_Title))
             {
                 var crashReport = BuildCrashReport(e, contextMessage);
-                _ = SendCrashReportSafelyAsync(crashReport);
+                // Blocks until the report is sent: after an unhandled exception the process ends as soon as this returns.
+                UserPrompt.RunWithProgress(() => SendCrashReportAsync(crashReport), new ProgressMessages(
+                    Strings.CrashReport_Title, Strings.CrashReport_Submitting, Strings.CrashReport_Submitted, Strings.CrashReport_Failed));
             }
 
             ExceptionHandled?.Invoke(this, EventArgs.Empty);
@@ -77,7 +78,7 @@ namespace ValheimServerGUI.Tools
             catch { /* never let logging itself fail the exception handler */ }
         }
 
-        private async Task SendCrashReportSafelyAsync(CrashReport crashReport)
+        private async Task SendCrashReportAsync(CrashReport crashReport)
         {
             try
             {
@@ -86,6 +87,7 @@ namespace ValheimServerGUI.Tools
             catch (Exception e)
             {
                 Logger.Error(e, "Failed to send crash report");
+                throw;
             }
         }
 
@@ -105,7 +107,7 @@ namespace ValheimServerGUI.Tools
 
             crashReport.Source = "CrashReport";
             crashReport.AdditionalInfo = additionalInfo;
-            crashReport.Logs = Logger.LogBuffer.Reverse().Take(100).ToList();
+            crashReport.Logs = Logger.GetReportLogs();
 
             return crashReport;
         }

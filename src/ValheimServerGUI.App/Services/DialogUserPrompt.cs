@@ -1,9 +1,11 @@
 using System;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using ValheimServerGUI.App.Infrastructure;
+using ValheimServerGUI.App.ViewModels.Dialogs;
 using ValheimServerGUI.App.Views.Dialogs;
 using ValheimServerGUI.Localization;
 using ValheimServerGUI.Tools;
@@ -34,8 +36,23 @@ internal sealed class DialogUserPrompt : IUserPrompt
         return Dispatcher.UIThread.Invoke(() => ShowConfirmSync(message, title));
     }
 
-    // Runs on the UI thread. Pumps a nested dispatcher frame so the modal's async result becomes a
-    // synchronous return without deadlocking the UI thread on itself.
+    public void RunWithProgress(Func<Task> operation, ProgressMessages messages)
+    {
+        // Same reason as Confirm: with no desktop, nobody could close the dialog.
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime) return;
+
+        if (Dispatcher.UIThread.CheckAccess())
+            ShowProgressSync(operation, messages);
+        else
+            Dispatcher.UIThread.Invoke(() => ShowProgressSync(operation, messages));
+    }
+
+    private static void ShowProgressSync(Func<Task> operation, ProgressMessages messages)
+    {
+        var dialog = new AsyncOperationWindow(new AsyncOperationViewModel(messages), operation);
+        WaitFor(WindowLocator.ActiveWindow is { } owner ? dialog.ShowDialog(owner) : ShowOwnerlessAsync(dialog));
+    }
+
     private static bool ShowConfirmSync(string message, string title)
     {
         var owner = WindowLocator.ActiveWindow;
@@ -45,30 +62,24 @@ internal sealed class DialogUserPrompt : IUserPrompt
             new MessageBoxButton(Strings.Common_No, false, isCancel: true),
         });
 
+        WaitFor(owner is not null ? dialog.ShowDialog(owner) : ShowOwnerlessAsync(dialog));
+        return dialog.Result is true;
+    }
+
+    // Runs on the UI thread. Pumps a nested dispatcher frame so an async dialog becomes a synchronous call without
+    // deadlocking the UI thread on itself.
+    private static void WaitFor(Task closed)
+    {
         var frame = new DispatcherFrame();
-        var result = false;
-
-        Task<bool> resultTask = owner is not null
-            ? dialog.ShowDialog<bool>(owner)
-            : ShowOwnerlessAsync(dialog);
-
-        resultTask.ContinueWith(
-            t =>
-            {
-                result = t is { IsCompletedSuccessfully: true, Result: true };
-                frame.Continue = false;
-            },
-            TaskScheduler.FromCurrentSynchronizationContext());
-
+        closed.ContinueWith(_ => frame.Continue = false, TaskScheduler.FromCurrentSynchronizationContext());
         Dispatcher.UIThread.PushFrame(frame);
-        return result;
     }
 
     // No owner window yet (e.g. a startup crash): show it non-modally and complete when it closes.
-    private static Task<bool> ShowOwnerlessAsync(MessageBoxWindow dialog)
+    private static Task ShowOwnerlessAsync(Window dialog)
     {
-        var tcs = new TaskCompletionSource<bool>();
-        dialog.Closed += (_, _) => tcs.TrySetResult(dialog.Result is true);
+        var tcs = new TaskCompletionSource();
+        dialog.Closed += (_, _) => tcs.TrySetResult();
         dialog.Show();
         return tcs.Task;
     }

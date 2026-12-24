@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -71,10 +72,43 @@ public partial class App : Application
             // Servers are shared app-wide and outlive individual windows, so the save-flush guard lives here
             // (app shutdown) rather than per-window close.
             desktop.ShutdownRequested += OnShutdownRequested;
+            HandleTerminationSignals(desktop);
+
+            // Subscribed before anything loads the preferences; shown once there is a window to show it over.
+            _preferencesNotices = new PreferencesNotices(Services.GetRequiredService<IUserPreferencesProvider>());
             _ = StartShellAsync();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private PreferencesNotices? _preferencesNotices;
+
+    // Kept for the app's lifetime: a registration stops working once it is collected.
+    private readonly List<PosixSignalRegistration> _signalRegistrations = new();
+    private bool _terminating;
+
+    // On Linux a logout, a system shutdown, or a plain `kill` ends the app with a signal, whose default is to exit at
+    // once and leave the servers running unattended. Take the graceful way out instead. (Windows reports the end of
+    // the session through ShutdownRequested.)
+    private void HandleTerminationSignals(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP })
+        {
+            _signalRegistrations.Add(PosixSignalRegistration.Create(signal, context =>
+            {
+                context.Cancel = true;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_terminating) return;
+                    _terminating = true;
+                    Services.GetRequiredService<IApplicationLogger>().Information("Received {signal}, shutting down application", signal);
+                    _ = StopAllThenShutdownAsync(desktop, Services.GetRequiredService<IServerManager>());
+                });
+            }));
+        }
     }
 
     private bool _shutdownApproved;
@@ -186,6 +220,7 @@ public partial class App : Application
             coordinator.CreateAndShowStartupWindows();
 
             splash.Close();
+            _preferencesNotices?.ShowOver(() => WindowLocator.ActiveWindow);
 
             Services.GetRequiredService<IApplicationLogger>().Information(
                 "ValheimServerGUI v{version} - Loaded OK", AssemblyHelper.GetApplicationVersion());

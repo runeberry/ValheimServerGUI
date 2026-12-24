@@ -1,6 +1,7 @@
 ﻿using Serilog;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -23,33 +24,64 @@ namespace ValheimServerGUI.Tools.Data
             DataFileProvider.DataLoaded += OnDataLoaded;
         }
 
+        // Each running server writes from its own output thread while the UI reads. Events are raised outside the lock.
+        private readonly object EntitiesLock = new();
         private Dictionary<string, TEntity> Entities = new();
 
-        public virtual void Load()
+        // Serializes saves, each taking its copy of the data inside the lock, so the last one written is the newest.
+        private readonly object SaveLock = new();
+
+        // Set while the file exists but could not be read: saving would replace its contents with this session's only.
+        private volatile bool FileUnreadable;
+
+        public virtual async Task LoadAsync()
         {
-            DataFileProvider.Load<JsonDataFile<TEntity>>(FilePath);
+            try
+            {
+                await DataFileProvider.LoadAsync<JsonDataFile<TEntity>>(FilePath);
+                FileUnreadable = false;
+            }
+            catch
+            {
+                FileUnreadable = true;
+                throw;
+            }
         }
 
-        public virtual Task LoadAsync()
+        /// <summary>Saves in the background. A failure is logged by the provider and does not reach the caller.</summary>
+        public virtual void Save() => Task.Run(() =>
         {
-            return DataFileProvider.LoadAsync<JsonDataFile<TEntity>>(FilePath);
-        }
+            try
+            {
+                SaveSnapshot();
+            }
+            catch (Exception e)
+            {
+                Logger.Warning("Data not saved to {filePath}: {message}", FilePath, e.Message);
+            }
+        });
 
-        public virtual void Save()
+        private void SaveSnapshot()
         {
-            DataFileProvider.Save(FilePath, new JsonDataFile<TEntity>(Entities));
-        }
+            if (FileUnreadable)
+            {
+                Logger.Warning("Data not saved: {filePath} could not be read, and saving would overwrite it", FilePath);
+                return;
+            }
 
-        public virtual Task SaveAsync()
-        {
-            return DataFileProvider.SaveAsync(FilePath, new JsonDataFile<TEntity>(Entities));
+            lock (SaveLock)
+            {
+                JsonDataFile<TEntity> snapshot;
+                lock (EntitiesLock) snapshot = new JsonDataFile<TEntity>(new Dictionary<string, TEntity>(Entities));
+                DataFileProvider.SaveAsync(FilePath, snapshot).GetAwaiter().GetResult();
+            }
         }
 
         protected virtual void OnDataLoaded(object? sender, object dataFile)
         {
             if (dataFile is JsonDataFile<TEntity> typed)
             {
-                Entities = typed.Data;
+                lock (EntitiesLock) Entities = typed.Data;
                 DataReady?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -66,21 +98,20 @@ namespace ValheimServerGUI.Tools.Data
 
         public event EventHandler<TEntity>? EntityRemoved;
 
-        public IEnumerable<TEntity> Data => Entities.Values;
+        /// <summary>A copy of the entities at the time of the call, safe to enumerate while others write.</summary>
+        public IEnumerable<TEntity> Data
+        {
+            get { lock (EntitiesLock) return Entities.Values.ToList(); }
+        }
 
         public virtual TEntity? FindById(string id)
         {
-            if (Entities.TryGetValue(id, out var entity))
-            {
-                return entity;
-            }
-
-            return default;
+            lock (EntitiesLock) return Entities.TryGetValue(id, out var entity) ? entity : default;
         }
 
         public virtual void Upsert(TEntity entity)
         {
-            Entities[entity.Key] = entity;
+            lock (EntitiesLock) Entities[entity.Key] = entity;
             EntityUpdated?.Invoke(this, entity);
 
             DataUpdated?.Invoke(this, EventArgs.Empty);
@@ -91,7 +122,7 @@ namespace ValheimServerGUI.Tools.Data
         {
             foreach (var entity in entities)
             {
-                Entities[entity.Key] = entity;
+                lock (EntitiesLock) Entities[entity.Key] = entity;
                 EntityUpdated?.Invoke(this, entity);
             }
 
@@ -101,7 +132,7 @@ namespace ValheimServerGUI.Tools.Data
 
         public virtual void Remove(string key)
         {
-            if (Entities.TryGetValue(key, out var entity) && Entities.Remove(key))
+            if (TryRemove(key, out var entity))
             {
                 EntityRemoved?.Invoke(this, entity);
 
@@ -112,7 +143,7 @@ namespace ValheimServerGUI.Tools.Data
 
         public virtual void Remove(TEntity entity)
         {
-            if (Entities.Remove(entity.Key))
+            if (TryRemove(entity.Key, out _))
             {
                 EntityRemoved?.Invoke(this, entity);
 
@@ -127,7 +158,7 @@ namespace ValheimServerGUI.Tools.Data
 
             foreach (var key in keys)
             {
-                if (Entities.TryGetValue(key, out var entity) && Entities.Remove(key))
+                if (TryRemove(key, out var entity))
                 {
                     EntityRemoved?.Invoke(this, entity);
                     anyRemoved = true;
@@ -147,7 +178,7 @@ namespace ValheimServerGUI.Tools.Data
 
             foreach (var entity in entities)
             {
-                if (Entities.Remove(entity.Key))
+                if (TryRemove(entity.Key, out _))
                 {
                     EntityRemoved?.Invoke(this, entity);
                     anyRemoved = true;
@@ -163,16 +194,21 @@ namespace ValheimServerGUI.Tools.Data
 
         public virtual void RemoveAll()
         {
-            if (Entities.Any())
+            lock (EntitiesLock)
             {
+                if (Entities.Count == 0) return;
                 Entities.Clear();
-
-                DataCleared?.Invoke(this, EventArgs.Empty);
-
-                Save();
             }
+
+            DataCleared?.Invoke(this, EventArgs.Empty);
+            Save();
         }
 
         #endregion
+
+        private bool TryRemove(string key, [MaybeNullWhen(false)] out TEntity entity)
+        {
+            lock (EntitiesLock) return Entities.Remove(key, out entity);
+        }
     }
 }

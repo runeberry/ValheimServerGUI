@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -84,8 +85,8 @@ namespace ValheimServerGUI.Game
     {
         public event EventHandler<PlayerInfo>? PlayerStatusChanged;
 
-        private readonly Dictionary<string, PlayerStatus> PlayerStatusMap = new();
-        private readonly Dictionary<string, DateTimeOffset> LastOfflineCache = new();
+        private readonly ConcurrentDictionary<string, PlayerStatus> PlayerStatusMap = new();
+        private readonly ConcurrentDictionary<string, DateTimeOffset> LastOfflineCache = new();
 
         public PlayerDataRepository(
             IDataFileRepositoryContext context,

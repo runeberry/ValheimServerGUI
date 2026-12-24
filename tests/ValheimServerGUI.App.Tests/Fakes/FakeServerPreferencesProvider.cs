@@ -16,13 +16,13 @@ internal sealed class FakeServerPreferencesProvider : IServerPreferencesProvider
     public event EventHandler<List<ServerPreferences>>? PreferencesSaved;
 
     public ServerPreferences? LoadPreferences(string profileName)
-        => _profiles.FirstOrDefault(p => p.ProfileName == profileName);
+        => _profiles.FirstOrDefault(p => string.Equals(p.ProfileName, profileName, StringComparison.OrdinalIgnoreCase));
 
     public IEnumerable<ServerPreferences> LoadPreferences() => _profiles.ToList();
 
     public void SavePreferences(ServerPreferences preferences)
     {
-        _profiles.RemoveAll(p => p.ProfileName == preferences.ProfileName);
+        _profiles.RemoveAll(p => string.Equals(p.ProfileName, preferences.ProfileName, StringComparison.OrdinalIgnoreCase));
         preferences.LastSaved = DateTime.UtcNow;
         _profiles.Add(preferences);
         PreferencesSaved?.Invoke(this, _profiles.ToList());
@@ -30,7 +30,7 @@ internal sealed class FakeServerPreferencesProvider : IServerPreferencesProvider
 
     public void RemovePreferences(string profileName)
     {
-        _profiles.RemoveAll(p => p.ProfileName == profileName);
+        _profiles.RemoveAll(p => string.Equals(p.ProfileName, profileName, StringComparison.OrdinalIgnoreCase));
         PreferencesSaved?.Invoke(this, _profiles.ToList());
     }
 }

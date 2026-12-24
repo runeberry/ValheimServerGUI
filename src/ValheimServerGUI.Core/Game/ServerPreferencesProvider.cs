@@ -39,7 +39,7 @@ namespace ValheimServerGUI.Game
         {
             if (string.IsNullOrWhiteSpace(profileName)) throw new ArgumentException($"{nameof(profileName)} must not be null or whitespace");
 
-            var prefs = LoadPreferences().Where(p => p.ProfileName == profileName).ToList();
+            var prefs = Named(LoadPreferences(), profileName);
 
             if (prefs.Count == 0)
             {
@@ -66,7 +66,7 @@ namespace ValheimServerGUI.Game
             var userPrefs = UserPreferencesProvider.LoadPreferences();
 
             // Remove any existing server profiles with this name
-            userPrefs.Servers.RemoveAll(p => p.ProfileName == preferences.ProfileName);
+            foreach (var existing in Named(userPrefs.Servers, preferences.ProfileName)) userPrefs.Servers.Remove(existing);
             userPrefs.Servers.Add(preferences);
 
             preferences.LastSaved = DateTime.UtcNow;
@@ -81,10 +81,11 @@ namespace ValheimServerGUI.Game
 
             var userPrefs = UserPreferencesProvider.LoadPreferences();
 
-            if (userPrefs.Servers.Any(p => p.ProfileName == profileName))
+            var matches = Named(userPrefs.Servers, profileName);
+            if (matches.Count > 0)
             {
                 // Remove any existing server profiles with this name
-                userPrefs.Servers.RemoveAll(p => p.ProfileName == profileName);
+                foreach (var match in matches) userPrefs.Servers.Remove(match);
 
                 UserPreferencesProvider.SavePreferences(userPrefs);
                 Logger.Information("Removed preferences for server profile: {profileName}", profileName);
@@ -94,6 +95,15 @@ namespace ValheimServerGUI.Game
         #endregion
 
         #region Non-public methods
+
+        // Names ignore case. An exact match still comes first, so that if a file already holds two names differing only
+        // by case, saving or removing one never touches the other.
+        private static List<ServerPreferences> Named(IEnumerable<ServerPreferences> all, string? name)
+        {
+            var matches = all.Where(p => string.Equals(p.ProfileName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var exact = matches.Where(p => p.ProfileName == name).ToList();
+            return exact.Count > 0 ? exact : matches;
+        }
 
         private void OnPreferencesSaved(object? sender, UserPreferences preferences)
         {

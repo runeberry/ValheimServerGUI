@@ -10,7 +10,11 @@ namespace ValheimServerGUI.Tools.Data
     public class JsonFileProvider : IFileProvider
     {
         private readonly JsonSerializer Serializer = new() { Formatting = Formatting.Indented };
-        private readonly ReaderWriterLockSlim RWLock = new();
+        private readonly object FileLock = new();
+
+        // Another program (antivirus, backup, sync) can hold the file for a moment.
+        private const int MaxReadAttempts = 5;
+        private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(50);
 
         protected readonly ILogger Logger;
 
@@ -31,40 +35,52 @@ namespace ValheimServerGUI.Tools.Data
             DataSaved?.Invoke(this, data);
         }
 
+        /// <summary>Called when a file held no usable data and was moved to <paramref name="backupPath"/>.</summary>
+        protected virtual void OnCorruptFileBackedUp(string filePath, string backupPath)
+        {
+        }
+
         #region ILocalDataProvider implementation
 
         public event EventHandler<object>? DataLoaded;
 
         public event EventHandler<object>? DataSaved;
 
+        /// <summary>
+        /// Loads the file, or returns null when there is none or it was corrupt (it is moved aside first, so the data
+        /// stays recoverable). Throws when the file exists but cannot be read: its contents are unknown and may be fine,
+        /// so the caller must not treat it as empty and save over it.
+        /// </summary>
         public virtual Task<TFile?> LoadAsync<TFile>(string filePath) where TFile : class
         {
             filePath = Environment.ExpandEnvironmentVariables(filePath);
             TFile? dataFile = default;
+            string? backupPath = null;
+            Exception? corruption = null;
 
-            RWLock.EnterReadLock();
-
-            try
+            // Nothing is logged while the lock is held: the application logger loads the preferences through this class
+            // to configure itself, and must be able to take the lock again. The lock is exclusive because a corrupt file
+            // is moved, which only one caller may attempt.
+            lock (FileLock)
             {
-                if (File.Exists(filePath))
+                try
                 {
-                    using var streamReader = File.OpenText(filePath);
-                    using var jsonReader = new JsonTextReader(streamReader);
-
-                    dataFile = Serializer.Deserialize<TFile>(jsonReader);
+                    if (File.Exists(filePath)) dataFile = ReadFile<TFile>(filePath);
+                }
+                catch (Exception e) when (!IsAccessError(e))
+                {
+                    // Without a backup, carrying on with defaults would overwrite the only copy, so a failed move throws.
+                    corruption = e;
+                    backupPath = $"{filePath}.corrupt-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
+                    File.Move(filePath, backupPath, overwrite: true);
                 }
             }
-            catch (Exception e)
+
+            if (corruption != null)
             {
-                // A corrupt file must not be silently overwritten with defaults. Move it aside so the data
-                // is recoverable, then fall through to defaults (the caller treats a null file as "use
-                // defaults").
-                Logger.Error(e, "Error loading JSON data from file: {filePath}", filePath);
-                BackupCorruptFile(filePath);
-            }
-            finally
-            {
-                RWLock.ExitReadLock();
+                Logger.Error(corruption, "Error loading JSON data from file: {filePath}", filePath);
+                Logger.Warning("Backed up corrupt file {filePath} to {backupPath}", filePath, backupPath);
+                OnCorruptFileBackedUp(filePath, backupPath!);
             }
 
             OnDataLoaded(dataFile);
@@ -72,13 +88,12 @@ namespace ValheimServerGUI.Tools.Data
             return Task.FromResult(dataFile);
         }
 
+        /// <summary>Saves the file atomically. Throws when it could not be written; the previous file is then untouched.</summary>
         public virtual Task SaveAsync<TFile>(string filePath, TFile data) where TFile : class
         {
             filePath = Environment.ExpandEnvironmentVariables(filePath);
 
-            RWLock.EnterWriteLock();
-
-            try
+            lock (FileLock)
             {
                 var directory = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(directory))
@@ -106,14 +121,6 @@ namespace ValheimServerGUI.Tools.Data
                     throw;
                 }
             }
-            catch (Exception e)
-            {
-                Logger.Error(e, "Error saving JSON data to file: {filePath}", filePath);
-            }
-            finally
-            {
-                RWLock.ExitWriteLock();
-            }
 
             OnDataSaved(data);
 
@@ -122,19 +129,24 @@ namespace ValheimServerGUI.Tools.Data
 
         #endregion
 
-        private void BackupCorruptFile(string filePath)
-        {
-            try
-            {
-                if (!File.Exists(filePath)) return;
+        private static bool IsAccessError(Exception e) => e is IOException or UnauthorizedAccessException;
 
-                var backupPath = $"{filePath}.corrupt-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
-                File.Move(filePath, backupPath, overwrite: true);
-                Logger.Warning("Backed up corrupt file {filePath} to {backupPath}", filePath, backupPath);
-            }
-            catch (Exception e)
+        private TFile ReadFile<TFile>(string filePath) where TFile : class
+        {
+            for (var attempt = 1; ; attempt++)
             {
-                Logger.Error(e, "Failed to back up corrupt file: {filePath}", filePath);
+                try
+                {
+                    using var streamReader = File.OpenText(filePath);
+                    using var jsonReader = new JsonTextReader(streamReader);
+
+                    return Serializer.Deserialize<TFile>(jsonReader)
+                        ?? throw new JsonSerializationException("The file is empty.");
+                }
+                catch (Exception e) when (IsAccessError(e) && attempt < MaxReadAttempts)
+                {
+                    Thread.Sleep(ReadRetryDelay);
+                }
             }
         }
     }

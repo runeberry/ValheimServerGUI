@@ -126,6 +126,7 @@ namespace ValheimServerGUI.Core.Tests.Tools
         private sealed class StubUserPreferencesProvider : IUserPreferencesProvider
         {
             public event EventHandler<UserPreferences>? PreferencesSaved { add { } remove { } }
+            public event EventHandler<PreferencesProblem>? ProblemOccurred { add { } remove { } }
             public UserPreferences LoadPreferences() => new();
             public void SavePreferences(UserPreferences preferences) { }
         }

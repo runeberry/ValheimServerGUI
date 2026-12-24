@@ -4,6 +4,7 @@ using Serilog.Parsing;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using ValheimServerGUI.Game;
 using ValheimServerGUI.Tools.Logging.Components;
 
@@ -14,6 +15,15 @@ namespace ValheimServerGUI.Tools.Logging
         event Action<string> LogReceived;
 
         IEnumerable<string> LogBuffer { get; }
+    }
+
+    public static class BaseLoggerExtensions
+    {
+        private const int ReportLogLines = 100;
+
+        /// <summary>The latest log lines, newest first, as attached to crash and bug reports.</summary>
+        public static List<string> GetReportLogs(this IBaseLogger logger)
+            => logger.LogBuffer.Reverse().Take(ReportLogLines).ToList();
     }
 
     /// <summary>

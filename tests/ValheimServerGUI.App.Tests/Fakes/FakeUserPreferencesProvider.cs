@@ -13,6 +13,9 @@ internal sealed class FakeUserPreferencesProvider : IUserPreferencesProvider
     public int SaveCount { get; private set; }
 
     public event EventHandler<UserPreferences>? PreferencesSaved;
+    public event EventHandler<PreferencesProblem>? ProblemOccurred;
+
+    public void RaiseProblem(PreferencesProblem problem) => ProblemOccurred?.Invoke(this, problem);
 
     public UserPreferences LoadPreferences() => _prefs;
 

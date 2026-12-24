@@ -11,10 +11,30 @@ namespace ValheimServerGUI.Game
     {
         event EventHandler<UserPreferences> PreferencesSaved;
 
+        /// <summary>
+        /// The preferences file could not be read or written, or was damaged and set aside. The user has to be told,
+        /// since the app otherwise carries on as if nothing happened. May be raised off the UI thread.
+        /// </summary>
+        event EventHandler<PreferencesProblem> ProblemOccurred;
+
         UserPreferences LoadPreferences();
 
         void SavePreferences(UserPreferences preferences);
     }
+
+    public enum PreferencesProblemKind
+    {
+        /// <summary>The file was damaged; it was moved to <see cref="PreferencesProblem.Detail"/> and defaults are in use.</summary>
+        Damaged,
+
+        /// <summary>The file cannot be read (<see cref="PreferencesProblem.Detail"/> says why). Nothing is saved until it can be.</summary>
+        Unreadable,
+
+        /// <summary>The file could not be written (<see cref="PreferencesProblem.Detail"/> says why).</summary>
+        SaveFailed,
+    }
+
+    public sealed record PreferencesProblem(PreferencesProblemKind Kind, string FilePath, string Detail);
 
     public class UserPreferencesProvider : JsonFileProvider, IUserPreferencesProvider
     {
@@ -32,6 +52,8 @@ namespace ValheimServerGUI.Game
         #region IUserPreferencesProvider implementation
 
         public event EventHandler<UserPreferences>? PreferencesSaved;
+
+        public event EventHandler<PreferencesProblem>? ProblemOccurred;
 
         public UserPreferences LoadPreferences()
         {
@@ -59,8 +81,20 @@ namespace ValheimServerGUI.Game
 
         #region Non-public methods
 
-        private void SaveInternal(UserPreferences preferences)
+        protected override void OnCorruptFileBackedUp(string filePath, string backupPath)
+            => ReportProblem(PreferencesProblemKind.Damaged, backupPath);
+
+        private void ReportProblem(PreferencesProblemKind kind, string detail)
+            => ProblemOccurred?.Invoke(this, new PreferencesProblem(kind, UserPrefsFilePath, detail));
+
+        private bool SaveInternal(UserPreferences preferences)
         {
+            if (preferences.IsStandIn)
+            {
+                Logger.Warning("User preferences not saved: {filePath} could not be read, and saving would overwrite it", UserPrefsFilePath);
+                return false;
+            }
+
             try
             {
                 var file = preferences.ToFile();
@@ -70,10 +104,12 @@ namespace ValheimServerGUI.Game
             catch (Exception e)
             {
                 Logger.Error(e, "Failed to save user preferences");
-                return;
+                ReportProblem(PreferencesProblemKind.SaveFailed, e.Message);
+                return false;
             }
 
             PreferencesSaved?.Invoke(this, preferences);
+            return true;
         }
 
         private UserPreferences LoadInternal()
@@ -105,7 +141,8 @@ namespace ValheimServerGUI.Game
             catch (Exception e)
             {
                 Logger.Error(e, "Failed to load user preferences");
-                return UserPreferences.GetDefault();
+                ReportProblem(PreferencesProblemKind.Unreadable, e.Message);
+                return new UserPreferences { IsStandIn = true };
             }
         }
 
@@ -165,10 +202,15 @@ namespace ValheimServerGUI.Game
                     }
                 }
 
-                SaveInternal(prefs);
-                File.Delete(LegacyPath);
-
-                Logger.Information("Migration OK!");
+                if (SaveInternal(prefs))
+                {
+                    File.Delete(LegacyPath);
+                    Logger.Information("Migration OK!");
+                }
+                else
+                {
+                    Logger.Warning("Keeping userprefs.txt: the migrated preferences could not be saved.");
+                }
 
                 return true;
             }

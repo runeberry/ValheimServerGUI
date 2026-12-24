@@ -121,6 +121,7 @@ collect() { # ip config
 # Boots one configuration's VM, runs the suite and collects the artifacts; returns the suite's exit code.
 run_config_in_vm() { # config domain
   local cfg="$1" dom="$2" ip code t0
+  rm -rf "${ARTIFACT_ROOT:?}/$cfg"  # a run that fails before collecting must not be reported with an earlier run's results
   if ! create_overlay "$dom.qcow2" "$SERVER_VOL" || ! define_vm "$dom" --disk "vol=$POOL/$dom.qcow2,bus=sata"; then
     log "could not create the VM"
     return 1

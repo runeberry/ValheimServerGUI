@@ -18,6 +18,8 @@ Set-ItemProperty $winlogon DefaultUserName $User
 Set-ItemProperty $winlogon DefaultPassword $Password
 Set-ItemProperty $winlogon DefaultDomainName $env:COMPUTERNAME
 Remove-ItemProperty $winlogon AutoLogonCount -ErrorAction SilentlyContinue
+# Windows expires passwords after 42 days, well within the image's life; auto-logon then stops at a change prompt.
+Set-LocalUser $User -PasswordNeverExpires $true
 
 Step 'no lock screen, sleep or hibernation'
 New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Force | Out-Null
